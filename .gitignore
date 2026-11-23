@@ -1,55 +1,39 @@
-# Prerequisites
-*.d
+# Private planning (never public)
+private/
 
-# Object files
+# Zephyr / west builds
+build/
+build-*/
+twister-out*/
+
+# C / compiled artifacts
 *.o
-*.ko
-*.obj
-*.elf
-
-# Linker output
-*.ilk
-*.map
-*.exp
-
-# Precompiled Headers
-*.gch
-*.pch
-
-# Libraries
-*.lib
 *.a
-*.la
-*.lo
-
-# Shared objects (inc. Windows DLLs)
-*.dll
-*.so
-*.so.*
-*.dylib
-
-# Executables
-*.exe
-*.out
-*.app
-*.i*86
-*.x86_64
+*.elf
+*.bin
 *.hex
+*.map
 
-# Debug files
-*.dSYM/
-*.su
-*.idb
-*.pdb
+# Python (training, scripts)
+__pycache__/
+*.pyc
+.venv/
+venv/
 
-# Kernel Module Compile Results
-*.mod*
-*.cmd
-.tmp_versions/
-modules.order
-Module.symvers
-Mkfile.old
-dkms.conf
+# ML data and models (versioned with Git LFS or DVC, not raw Git)
+data/raw/
+*.h5
+*.ckpt
 
-# debug information files
-*.dwo
+# Keys and secrets — never commit
+*.pem
+*.key
+.env
+
+# Editors and OS
+.vscode/
+.DS_Store
+
+# Generated docs
+site/
+_build/
