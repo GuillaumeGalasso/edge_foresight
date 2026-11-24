@@ -1,5 +1,6 @@
-# Private planning (never public)
+# temporary folders
 private/
+output/
 
 # Zephyr / west builds
 build/
