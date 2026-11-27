@@ -1,0 +1,211 @@
+[DOCUMENT]
+TITLE: EdgeForesight — Software Requirements: Port Contracts
+VERSION: 0.1 (draft for review)
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: REQUIREMENT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATUS
+    TYPE: SingleChoice(Draft, Planned, Implemented, Verified)
+    REQUIRED: True
+  - TITLE: VERIFICATION
+    TYPE: MultipleChoice(Test, Analysis, Inspection, Demonstration)
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: RATIONALE
+    TYPE: String
+    REQUIRED: False
+  - TITLE: COMMENT
+    TYPE: String
+    REQUIRED: False
+  RELATIONS:
+  - TYPE: Parent
+  - TYPE: File
+
+[TEXT]
+STATEMENT: >>>
+**Scope**
+
+- Contracts of the ports between the portable core and the platform adapters:
+
+  - common rules;
+  - sensor;
+  - clock;
+  - log;
+  - transport.
+
+- Each requirement refines one or more system requirements (relation Parent).
+- Each requirement is verified by the tests that reference its UID.
+- Conventions, statuses and verification methods are those of the system requirements.
+<<<
+
+[[SECTION]]
+TITLE: Common rules
+
+[REQUIREMENT]
+UID: SW-PORT-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Status codes
+STATEMENT: >>>
+Every port operation shall return one of the following statuses: OK, invalid argument, timeout, I/O error, not supported, integrity failure.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-CON-001
+
+[REQUIREMENT]
+UID: SW-PORT-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Memory ownership
+STATEMENT: >>>
+No port operation shall allocate memory; all buffers shall be provided by the caller.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-CON-001
+
+[REQUIREMENT]
+UID: SW-PORT-003
+STATUS: Planned
+VERIFICATION: Test, Inspection
+TITLE: Core isolation
+STATEMENT: >>>
+The portable core shall include only the port headers and an approved list of freestanding standard library headers; any other include shall make the build fail.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-CON-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Sensor port
+
+[REQUIREMENT]
+UID: SW-SNS-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Start
+STATEMENT: >>>
+`start(config)` shall configure and start the acquisition, and shall return I/O error if the sensor is absent and invalid argument if the configuration is not supported.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-001
+- TYPE: Parent
+  VALUE: SYS-FUNC-006
+
+[REQUIREMENT]
+UID: SW-SNS-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Read
+STATEMENT: >>>
+`read(max)` shall return immediately between zero and `max` samples, each with its three-axis acceleration in milli-g as signed 16-bit values and a sequence number incremented by one per sample, and shall return I/O error if the sensor reports a failure.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-001
+- TYPE: Parent
+  VALUE: SYS-PERF-001
+
+[REQUIREMENT]
+UID: SW-SNS-003
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Stop
+STATEMENT: >>>
+`stop()` shall stop the acquisition and shall succeed when called on a stopped sensor.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Clock port
+
+[REQUIREMENT]
+UID: SW-CLK-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Monotonic time
+STATEMENT: >>>
+`now()` shall return the time since start in microseconds, as an unsigned 64-bit value, and successive calls shall never return a smaller value.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-013
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Log port
+
+[REQUIREMENT]
+UID: SW-LOG-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Logging
+STATEMENT: >>>
+`log(severity, module, message)` shall record the message with its severity (error, warning, info or debug) and its module, shall never block, and shall count the messages it drops.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-OPS-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Transport port
+
+[REQUIREMENT]
+UID: SW-TRN-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Publication
+STATEMENT: >>>
+`publish(detection)` and `publish(health)` shall send or queue the record in a bounded queue, shall never block the caller, and shall drop the oldest record and count it when the queue is full. Both operations may be called from different threads.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-020
+- TYPE: Parent
+  VALUE: SYS-FUNC-021
+- TYPE: Parent
+  VALUE: SYS-FUNC-022
+
+[REQUIREMENT]
+UID: SW-TRN-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Connection state
+STATEMENT: >>>
+`connected()` shall report whether the upper application layer is reachable.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-022
+
+[[/SECTION]]
+

@@ -1,0 +1,935 @@
+[DOCUMENT]
+TITLE: EdgeForesight — System Requirements
+VERSION: 0.1 (draft for review)
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: REQUIREMENT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATUS
+    TYPE: SingleChoice(Draft, Planned, Implemented, Verified)
+    REQUIRED: True
+  - TITLE: VERIFICATION
+    TYPE: MultipleChoice(Test, Analysis, Inspection, Demonstration)
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: RATIONALE
+    TYPE: String
+    REQUIRED: False
+  - TITLE: COMMENT
+    TYPE: String
+    REQUIRED: False
+  RELATIONS:
+  - TYPE: Parent
+  - TYPE: File
+
+[[SECTION]]
+TITLE: Introduction
+
+[TEXT]
+STATEMENT: >>>
+**Purpose.** This document specifies the system-level requirements of EdgeForesight: a secure edge-AI vibration sensor for predictive maintenance, which delivers its results to an upper application layer dedicated to robotics.
+
+**Scope.** The whole system is covered.
+
+- Requirements at status Planned are refined and stable.
+- Requirements at status Draft capture the intent and are refined before their implementation starts.
+- When each function is delivered is defined in the roadmap (ROADMAP.md), not in this document.
+
+**Out of scope.**
+
+- Fleet management back-end and cloud services
+- Functional safety certification
+- Production manufacturing, including key provisioning at scale
+- Formal IEC 62443 certification and full SL 3 conformance, in particular role-based access control and tamper-protected audit logs
+- Custom hardware design
+- Power supply and battery management
+- Environmental and EMC qualification
+
+**System elements.** The system is made of:
+
+- the **device**: the sensor node, i.e. the accelerometer, the microcontroller board and its firmware running on a real-time operating system. In simulation, the same firmware runs on a host simulation target
+- the **training pipeline**: the offline tooling that builds datasets and produces model artifacts
+- the **gateway**: a board relaying the device data to the upper application layer
+- the **upper application layer**: the robotics system that consumes the results, external to the project
+- the **project infrastructure**: the repository and its CI
+
+Each requirement names the element it constrains.
+<<<
+
+[TEXT]
+STATEMENT: >>>
+**Conventions.**
+
+- "shall" denotes a mandatory requirement; "should" a goal; "may" an option.
+- Each requirement is atomic and verifiable.
+- **Status**: Draft (intent captured, not yet refined) → Planned (refined and agreed) → Implemented (code exists and is traced) → Verified (verification evidence passed in CI or recorded on hardware). CI gates only on requirements at status Implemented or Verified.
+- **Verification**: Test (automated, in simulation or on hardware), Analysis (measurement, calculation, review of data), Inspection (review of code, documents or configuration), Demonstration (observed operation).
+- **[TBD]** marks a value to be determined, **[TBC]** a value to be confirmed. Each one is listed in the open-items register below with the work it must be closed before.
+- Requirements whose subject is "the system" or "the device" constrain the product. Requirements whose subject is "the project" or "the CI" constrain the development process; they are verified on the repository and its pipeline, not on the device.
+- System requirements are refined into software requirements (``SW-*``) after the architecture is defined; each software requirement links to its parent here.
+<<<
+
+[TEXT]
+STATEMENT: >>>
+**Glossary.**
+
+- **Window**: a fixed-length sequence of consecutive acceleration samples processed as one unit.
+- **Detection result**: the output of one processed window (decision, score, metadata).
+- **Model artifact**: a trained, quantized and target-compiled model, with its metadata.
+- **Reference vectors**: a frozen set of input windows with expected outputs, used to compare targets.
+- **Maintainer**: the project owner, the only person allowed to trigger hardware tests and sign releases.
+- **Operating states**: initializing, running, degraded (reduced function, e.g. CPU fallback or no connection to the upper layer), fault (a required function is unavailable).
+<<<
+
+[TEXT]
+STATEMENT: >>>
+**Open items register.**
+
+.. list-table::
+   :header-rows: 1
+
+   * - ID
+     - Item
+     - Close before
+   * - TBD-01
+     - Window length and overlap
+     - Implementation of windowing
+   * - TBD-02
+     - Inference latency bound on the NPU
+     - Inference latency guard in CI (set from first measurements)
+   * - TBD-03
+     - Minimum recall on the frozen test set
+     - Evaluation gate in CI
+   * - TBD-04
+     - Maximum float vs int8 metric degradation
+     - Evaluation gate in CI
+   * - TBD-05
+     - Reproducibility tolerance on metrics
+     - Reproducibility check
+   * - TBD-06
+     - NPU vs simulation output tolerance
+     - Cross-target consistency tests
+   * - TBD-07
+     - End-to-end latency bound (window end to the upper layer)
+     - Publication to the upper layer
+   * - TBD-08
+     - Health message period
+     - Publication to the upper layer
+   * - TBD-09
+     - Maximum false alarm rate on the frozen test set
+     - Evaluation gate in CI
+   * - TBD-10
+     - Time base of the timestamps (uptime or synchronized time)
+     - Publication to the upper layer
+   * - TBD-11
+     - Minimum statement coverage of the portable core
+     - Coverage gate in CI
+   * - TBC-01
+     - Accelerometer output data rate for the dataset
+     - Recording of the vibration dataset
+   * - TBC-02
+     - Hardware key storage capabilities of the main target usable without irreversible provisioning
+     - Design of key storage
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Functional requirements
+
+[[SECTION]]
+TITLE: Acquisition and processing
+
+[REQUIREMENT]
+UID: SYS-FUNC-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Replay of recorded data in simulation
+STATEMENT: >>>
+In simulation, the device shall acquire acceleration samples from a recorded dataset file, through the same acquisition interface as on hardware.
+<<<
+RATIONALE: >>>
+Enables every processing and ML test to run in CI without hardware, and makes results reproducible.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Acquisition from a hardware accelerometer
+STATEMENT: >>>
+On hardware, the device shall acquire 3-axis acceleration samples from the connected accelerometer at a configurable output data rate.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-003
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Windowing
+STATEMENT: >>>
+The device shall group acquired samples into windows of configurable length and overlap [TBD-01].
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-004
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Feature extraction
+STATEMENT: >>>
+The device shall compute, for each window, the feature vector expected by the active detector.
+<<<
+COMMENT: >>>
+Feature set (e.g. spectral magnitudes, RMS) to be fixed in the ML design note.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-005
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Operating states
+STATEMENT: >>>
+The device shall manage the operating states initializing, running, degraded and fault, and shall report its current state through the diagnostic interface and the health message.
+<<<
+RATIONALE: >>>
+A defined state model is the basis of degraded modes, diagnostics and recovery; it must exist in the skeleton, before features are added.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-006
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Sensor failure handling
+STATEMENT: >>>
+If the accelerometer is absent at start-up or stops responding, the device shall enter the fault state, report the cause, and keep its diagnostic interface available.
+<<<
+COMMENT: >>>
+Verified in simulation by fault injection in the sensor adapter, and on hardware by disconnecting the sensor.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Detection
+
+[REQUIREMENT]
+UID: SYS-FUNC-010
+STATUS: Planned
+VERIFICATION: Test
+TITLE: ML anomaly detection
+STATEMENT: >>>
+The device shall classify each window as normal or anomalous using an on-device machine-learning model.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-011
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Inference on the NPU
+STATEMENT: >>>
+On targets equipped with an NPU, the device shall execute the model inference on the NPU.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-012
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Classical baseline detector
+STATEMENT: >>>
+The device shall provide a non-ML baseline detector (spectral analysis with threshold), selectable by configuration.
+<<<
+RATIONALE: >>>
+Justifies the use of ML by measurement rather than by assumption (see [LINK: SYS-ML-008]).
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-013
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Detection result content
+STATEMENT: >>>
+Each detection result shall contain: the timestamp of the end of the window [TBD-10], the decision, an anomaly score, the detector type and the version of the active model.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-014
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Inference on the CPU
+STATEMENT: >>>
+The device shall execute the model inference on the CPU on targets without an NPU, including the simulator, and when the NPU cannot execute the model.
+<<<
+RATIONALE: >>>
+Keeps simulation and hardware comparable, and provides a degraded mode when an operator is not supported by the NPU. Output consistency between both paths is specified in [LINK: SYS-ML-006].
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Communication
+
+[REQUIREMENT]
+UID: SYS-FUNC-020
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Detection results to the upper layer
+STATEMENT: >>>
+The device shall publish each detection result to the upper application layer.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-021
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Device health to the upper layer
+STATEMENT: >>>
+The device shall publish a health message to the upper application layer periodically [TBD-08], including uptime, error counters and active model version.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-022
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Behaviour without connection to the upper layer
+STATEMENT: >>>
+The device shall continue acquisition and detection when the upper application layer is unreachable, and shall resume publication when the connection is restored.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-023
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Gateway
+STATEMENT: >>>
+The gateway shall receive the detection and health messages of the device and relay them to the upper application layer.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Updates
+
+[REQUIREMENT]
+UID: SYS-FUNC-030
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Firmware update
+STATEMENT: >>>
+The device shall accept a new firmware image through a remote management interface and install it at the next reboot.
+<<<
+COMMENT: >>>
+Security of the update is specified in [LINK: SYS-SEC-010], [LINK: SYS-SEC-011] and [LINK: SYS-SEC-012].
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-031
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Model update independent of the firmware
+STATEMENT: >>>
+The device shall accept a new model artifact and activate it without a firmware update.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-032
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Gateway A/B update
+STATEMENT: >>>
+The gateway shall install updates on an inactive partition and fall back to the previous one if the new image fails to boot.
+<<<
+
+[REQUIREMENT]
+UID: SYS-FUNC-033
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Model compatibility check
+STATEMENT: >>>
+Before activating a model artifact, the device shall check that it targets this device and is compatible with the firmware (input shape, feature set version), and shall reject it otherwise.
+<<<
+RATIONALE: >>>
+Independent model updates introduce a version-skew risk between the feature extraction in the firmware and the model expectations.
+<<<
+
+[[/SECTION]]
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Performance requirements
+
+[REQUIREMENT]
+UID: SYS-PERF-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: No sample loss
+STATEMENT: >>>
+The device shall acquire samples without loss at the configured output data rate while inference is running.
+<<<
+COMMENT: >>>
+Verified by a sample counter and sequence check over a run of at least 10 minutes.
+<<<
+
+[REQUIREMENT]
+UID: SYS-PERF-002
+STATUS: Planned
+VERIFICATION: Test, Analysis
+TITLE: Inference latency
+STATEMENT: >>>
+The inference of one window on the NPU shall complete within [TBD-02] ms.
+<<<
+COMMENT: >>>
+The bound is set from the first measurement, with margin, then enforced as a regression guard.
+<<<
+
+[REQUIREMENT]
+UID: SYS-PERF-003
+STATUS: Planned
+VERIFICATION: Analysis
+TITLE: CPU vs NPU measurements
+STATEMENT: >>>
+For each release, the project shall report the inference latency, energy per inference and memory footprint on CPU and on NPU, with the measurement method.
+<<<
+
+[REQUIREMENT]
+UID: SYS-PERF-004
+STATUS: Planned
+VERIFICATION: Analysis
+TITLE: Memory margin
+STATEMENT: >>>
+The firmware shall use at most 80 % of the RAM and 80 % of the flash of the main target, as reported by the build.
+<<<
+RATIONALE: >>>
+Keeps room for security and observability features without redesign.
+<<<
+COMMENT: >>>
+Static footprint as reported by the build; worst-case stack usage of each thread is analysed separately.
+<<<
+
+[REQUIREMENT]
+UID: SYS-PERF-005
+STATUS: Draft
+VERIFICATION: Test
+TITLE: End-to-end latency
+STATEMENT: >>>
+The time from the end of a window to the publication of its detection result to the upper application layer shall not exceed [TBD-07] ms.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Model and data requirements (MLOps)
+
+[REQUIREMENT]
+UID: SYS-ML-001
+STATUS: Planned
+VERIFICATION: Inspection, Test
+TITLE: Model traceability
+STATEMENT: >>>
+Each model artifact shall be traceable to the hash of its dataset, the commit of its training code, its hyperparameters and its evaluation metrics.
+<<<
+
+[REQUIREMENT]
+UID: SYS-ML-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Reproducible training
+STATEMENT: >>>
+Re-running the training pipeline with the same dataset, code and configuration shall produce evaluation metrics within [TBD-05] of the recorded ones.
+<<<
+COMMENT: >>>
+Checked when the dataset, the training code or its configuration changes, not on every commit.
+<<<
+
+[REQUIREMENT]
+UID: SYS-ML-003
+STATUS: Planned
+VERIFICATION: Inspection
+TITLE: Versioned datasets
+STATEMENT: >>>
+The training pipeline shall version datasets by content hash and shall keep the test set frozen once defined.
+<<<
+COMMENT: >>>
+Tooling decided in an ADR.
+<<<
+
+[REQUIREMENT]
+UID: SYS-ML-004
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Evaluation gate
+STATEMENT: >>>
+The CI shall evaluate the delivered model on the frozen test set and shall block the tagging of a release if the recall is below [TBD-03] or the false alarm rate is above [TBD-09].
+<<<
+RATIONALE: >>>
+In predictive maintenance, missed anomalies cost failures and false alarms cost the operators' trust: both are bounded.
+<<<
+
+[REQUIREMENT]
+UID: SYS-ML-005
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Quantization degradation
+STATEMENT: >>>
+On the frozen test set, the recall and the false alarm rate of the int8 model shall not differ from those of the floating-point model by more than [TBD-04].
+<<<
+
+[REQUIREMENT]
+UID: SYS-ML-006
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Target consistency
+STATEMENT: >>>
+On the reference vectors, the outputs of the model on the NPU target shall match the outputs in simulation within [TBD-06].
+<<<
+
+[REQUIREMENT]
+UID: SYS-ML-007
+STATUS: Draft
+VERIFICATION: Analysis
+TITLE: Drift monitoring
+STATEMENT: >>>
+Each release shall report the model metrics on a separate drift dataset (changed mounting or operating conditions). This evaluation shall not block the release.
+<<<
+
+[REQUIREMENT]
+UID: SYS-ML-008
+STATUS: Planned
+VERIFICATION: Analysis
+TITLE: Comparison with the baseline
+STATEMENT: >>>
+Each release shall report the metrics of the ML detector and of the baseline detector, computed on the same frozen test set.
+<<<
+
+[REQUIREMENT]
+UID: SYS-ML-009
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Model artifact metadata
+STATEMENT: >>>
+Each model artifact shall carry metadata including its version, target, input shape, feature set version and content hash.
+<<<
+RATIONALE: >>>
+Required by the detection results (model version), the traceability and the compatibility check of independent model updates.
+<<<
+
+[REQUIREMENT]
+UID: SYS-ML-010
+STATUS: Planned
+VERIFICATION: Inspection
+TITLE: Dataset documentation
+STATEMENT: >>>
+Each dataset shall be documented: acquisition setup, operating conditions, how anomalies were produced, labelling method, class balance and licence.
+<<<
+RATIONALE: >>>
+A model is only as credible as its data; this record also makes the drift dataset definable.
+<<<
+COMMENT: >>>
+If a public dataset is reused, its licence must allow redistribution of derived models.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Security requirements
+
+[REQUIREMENT]
+UID: SYS-SEC-001
+STATUS: Planned
+VERIFICATION: Inspection
+TITLE: Threat model
+STATEMENT: >>>
+The project shall maintain a threat model identifying assets, entry points, threats and mitigations, updated at each milestone.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-002
+STATUS: Planned
+VERIFICATION: Inspection, Test
+TITLE: No secrets in the repository
+STATEMENT: >>>
+Private keys and credentials shall never be stored in the repository.
+<<<
+COMMENT: >>>
+Enforced by secret scanning on every push, in addition to review.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-010
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Secure boot
+STATEMENT: >>>
+The bootloader shall verify the authenticity and integrity of the application image before executing it, and shall refuse to execute an image that fails verification.
+<<<
+RATIONALE: >>>
+Any user must be able to reproduce the project on a standard board, so no key is provisioned in one-time-programmable memory: anchoring the bootloader in a hardware root of trust is irreversible on the board. This is documented as a known gap against IEC 62443-4-2 SL 3 in the mapping.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-011
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Anti-rollback
+STATEMENT: >>>
+The device shall refuse to install a firmware image older than the installed one.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-012
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Signed model updates
+STATEMENT: >>>
+The device shall verify the signature of a model update and reject any version older than the active one before activating it, and shall keep the previous model if verification fails.
+<<<
+RATIONALE: >>>
+The model is updated independently of the firmware; it is an attack surface of its own.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-013
+STATUS: Draft
+VERIFICATION: Inspection, Test
+TITLE: Hardware-protected keys
+STATEMENT: >>>
+Private and secret keys on the device shall be stored in hardware-protected storage, shall never be exported in plaintext, and shall be usable only through an isolated secure processing environment.
+<<<
+RATIONALE: >>>
+Targets IEC 62443-4-2 SL 3 (hardware security for key protection).
+<<<
+COMMENT: >>>
+Hardware capabilities to be confirmed [TBC-02].
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-014
+STATUS: Draft
+VERIFICATION: Inspection, Test
+TITLE: Production configuration
+STATEMENT: >>>
+The production configuration of the device shall disable the debug port and the diagnostic interface. The production configuration of the gateway shall disable its debug console and shall allow remote administration only with key-based authentication, without default credentials.
+<<<
+COMMENT: >>>
+On the development board, the debug port is disabled by configuration; permanent locking (fuses) is out of scope. Physical access therefore remains a full compromise, accepted in the threat model.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-015
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Integrity and authenticity of communications
+STATEMENT: >>>
+Messages published by the device and remote management commands shall be protected against modification and replay, and shall be authenticated by their receiver.
+<<<
+COMMENT: >>>
+Mechanism decided in an ADR, jointly with [LINK: SYS-SEC-019].
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-016
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Security event logging
+STATEMENT: >>>
+The device shall log security-relevant events with a timestamp: boot result, signature verification failures, rejected updates.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-017
+STATUS: Draft
+VERIFICATION: Inspection
+TITLE: SBOM and vulnerability scan
+STATEMENT: >>>
+Each release shall include an SPDX software bill of materials and the result of a scan for known vulnerabilities. Known vulnerabilities rated critical or high shall be fixed, or justified as not exploitable, before the release.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-018
+STATUS: Draft
+VERIFICATION: Inspection
+TITLE: IEC 62443-4-2 mapping
+STATEMENT: >>>
+The project shall document, for each IEC 62443-4-2 component requirement, the security level targeted, the measures implemented and the remaining gaps.
+<<<
+RATIONALE: >>>
+SL 3 is targeted for key protection, boot integrity and communication security; other requirements target a lower level or are documented as gaps. Known gap: the bootloader is not anchored in a hardware root of trust (see [LINK: SYS-SEC-010]). The project claims a design target, not conformance.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-019
+STATUS: Draft
+VERIFICATION: Test, Inspection
+TITLE: Confidentiality of communications
+STATEMENT: >>>
+Messages exchanged between the device and its peers (upper application layer, gateway, management tools) shall be encrypted.
+<<<
+RATIONALE: >>>
+Detection results and model updates reveal the state of industrial equipment. Targets IEC 62443-4-2 SL 3 for communication confidentiality.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-020
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Gateway boot and file system integrity
+STATEMENT: >>>
+The gateway shall boot only signed images and shall verify the integrity of its root file system at run time.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-021
+STATUS: Draft
+VERIFICATION: Inspection
+TITLE: Signing key management
+STATEMENT: >>>
+The project shall document how signing keys are generated, stored off-device, rotated and revoked; private signing keys shall never be present on the device or in the CI.
+<<<
+RATIONALE: >>>
+The strength of secure boot and signed updates rests entirely on the protection of the signing keys.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-022
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Robust input handling
+STATEMENT: >>>
+The device shall check every external input (messages, remote management commands, update packages) against its expected format and bounds before use, shall reject malformed input without affecting detection, and shall count rejections. The signature of an update package shall be verified before its content is parsed.
+<<<
+RATIONALE: >>>
+A parsing flaw on an input reachable from the network turns into code execution on the device.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Operations and observability requirements
+
+[REQUIREMENT]
+UID: SYS-OPS-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Structured logging
+STATEMENT: >>>
+The device shall emit log messages with a severity level and the originating module.
+<<<
+
+[REQUIREMENT]
+UID: SYS-OPS-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Runtime counters
+STATEMENT: >>>
+The device shall maintain runtime counters (at least: samples acquired, windows processed, errors per module) readable through the diagnostic interface.
+<<<
+
+[REQUIREMENT]
+UID: SYS-OPS-003
+STATUS: Planned
+VERIFICATION: Demonstration
+TITLE: Diagnostic interface
+STATEMENT: >>>
+In development configurations, the device shall provide a diagnostic interface to read the version, the counters and the status of each module.
+<<<
+
+[REQUIREMENT]
+UID: SYS-OPS-004
+STATUS: Draft
+VERIFICATION: Analysis
+TITLE: Execution tracing
+STATEMENT: >>>
+The device shall support execution tracing to measure the timing of acquisition, processing, inference and publication.
+<<<
+
+[REQUIREMENT]
+UID: SYS-OPS-005
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Post-mortem data
+STATEMENT: >>>
+After a fatal error, the device shall reboot and make a crash dump available for retrieval.
+<<<
+
+[REQUIREMENT]
+UID: SYS-OPS-006
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Recovery from a hang
+STATEMENT: >>>
+The device shall detect a software hang with a watchdog and recover by rebooting into a known state.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Constraints
+
+[[SECTION]]
+TITLE: Architecture and platforms
+
+[REQUIREMENT]
+UID: SYS-CON-001
+STATUS: Planned
+VERIFICATION: Inspection
+TITLE: Portable core
+STATEMENT: >>>
+The application logic shall be implemented in a core with no dependency on the operating system; platform-specific code shall be confined to adapters behind defined interfaces.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Simulation and hardware targets
+STATEMENT: >>>
+The firmware shall build and run, from the same sources, on a host simulation target and on a microcontroller equipped with an NPU.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-005
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Heterogeneous multi-core
+STATEMENT: >>>
+The portable core should run unchanged on the real-time core of a heterogeneous multi-core processor, and exchange data with a general-purpose operating system running on its application cores.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-006
+STATUS: Planned
+VERIFICATION: Inspection, Test
+TITLE: Build configurations
+STATEMENT: >>>
+The firmware shall be buildable in two configurations: development (diagnostics and debug enabled) and production (hardened, see [LINK: SYS-SEC-014]).
+<<<
+COMMENT: >>>
+The production configuration may initially differ only by its build options; hardening is added with the security features.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Development process
+
+[REQUIREMENT]
+UID: SYS-CON-010
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Reproducible builds
+STATEMENT: >>>
+Builds shall be reproducible from the repository alone, using a pinned toolchain container image and a pinned dependency manifest.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-011
+STATUS: Planned
+VERIFICATION: Inspection
+TITLE: Same scripts locally and in CI
+STATEMENT: >>>
+Every CI step shall call a script of the repository that can be run identically on a developer machine.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-012
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Continuous integration
+STATEMENT: >>>
+On each change proposed to the main branch, the CI shall build all targets and run all simulation tests; a failure shall prevent the merge.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-013
+STATUS: Planned
+VERIFICATION: Inspection, Test
+TITLE: Hardware tests on attested artifacts
+STATEMENT: >>>
+Hardware tests shall run only on binaries and test scripts built by the CI, whose provenance and integrity are verified before use.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-014
+STATUS: Planned
+VERIFICATION: Inspection
+TITLE: Requirements traceability
+STATEMENT: >>>
+Each software requirement shall be traced to its parent system requirement, to the code implementing it and to the tests verifying it; a traceability report shall be generated by the CI.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-015
+STATUS: Planned
+VERIFICATION: Inspection
+TITLE: Licensing
+STATEMENT: >>>
+The project shall be distributed under the Apache-2.0 license, and each source file shall carry an SPDX license identifier.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-016
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Robustness of external inputs
+STATEMENT: >>>
+The code parsing external inputs (received messages, update packages) shall be exercised by fuzzing in the CI.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-017
+STATUS: Draft
+VERIFICATION: Analysis
+TITLE: Absence of run-time errors in critical modules
+STATEMENT: >>>
+The absence of run-time errors in the update verification and message parsing modules should be demonstrated by static analysis based on abstract interpretation.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-018
+STATUS: Planned
+VERIFICATION: Inspection
+TITLE: Control of hardware test execution
+STATEMENT: >>>
+Only the maintainer shall be able to start hardware tests, only on commits the maintainer has reviewed, and the CI shall never execute code on the maintainer's machine.
+<<<
+RATIONALE: >>>
+Protects the maintainer's machine against code from forks and pull requests. A provenance attestation proves where an artifact was built, not that its content is harmless; hence the review before any hardware test.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-019
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Code coverage
+STATEMENT: >>>
+The CI shall measure and publish the statement coverage of the portable core on every change; once the coverage gate is enabled, a coverage below [TBD-11] shall prevent the merge.
+<<<
+
+[REQUIREMENT]
+UID: SYS-CON-020
+STATUS: Draft
+VERIFICATION: Test, Inspection
+TITLE: Static analysis
+STATEMENT: >>>
+The CI shall run static analysis on the project code; every remaining finding shall be fixed or justified.
+<<<
+
+[[/SECTION]]
+
+[[/SECTION]]

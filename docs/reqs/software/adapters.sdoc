@@ -1,0 +1,213 @@
+[DOCUMENT]
+TITLE: EdgeForesight — Software Requirements: Simulation and Development Adapters
+VERSION: 0.1 (draft for review)
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: REQUIREMENT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATUS
+    TYPE: SingleChoice(Draft, Planned, Implemented, Verified)
+    REQUIRED: True
+  - TITLE: VERIFICATION
+    TYPE: MultipleChoice(Test, Analysis, Inspection, Demonstration)
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: RATIONALE
+    TYPE: String
+    REQUIRED: False
+  - TITLE: COMMENT
+    TYPE: String
+    REQUIRED: False
+  RELATIONS:
+  - TYPE: Parent
+  - TYPE: File
+
+[TEXT]
+STATEMENT: >>>
+**Scope**
+
+- Adapters and services used to run and test the device firmware in simulation and in development:
+
+  - replay sensor;
+  - console transport;
+  - clock and log adapters;
+  - diagnostic commands.
+
+- Each requirement refines one or more system requirements (relation Parent).
+- Each requirement is verified by the tests that reference its UID.
+- Conventions, statuses and verification methods are those of the system requirements.
+<<<
+
+[[SECTION]]
+TITLE: Replay sensor adapter
+
+[REQUIREMENT]
+UID: SW-RPL-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Replay of a recorded dataset
+STATEMENT: >>>
+The replay sensor adapter shall deliver the samples of a recorded dataset file at the configured output data rate, through the sensor port.
+<<<
+COMMENT: >>>
+The dataset file format is defined in the ML pipeline design note: the same files are used for replay and for training.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-001
+
+[REQUIREMENT]
+UID: SW-RPL-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: End of dataset
+STATEMENT: >>>
+At the end of the dataset, the replay sensor adapter shall either restart from the beginning or stop delivering samples, as configured.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-001
+
+[REQUIREMENT]
+UID: SW-RPL-003
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Fault injection
+STATEMENT: >>>
+The replay sensor adapter shall support two injected faults, selectable by configuration: sensor absent at start-up, and sensor that stops responding after a configured number of samples.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-006
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Console transport adapter
+
+[REQUIREMENT]
+UID: SW-TCON-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Console output
+STATEMENT: >>>
+The console transport adapter shall print each detection record and each health record on a single line, in a format that a script can parse.
+<<<
+RATIONALE: >>>
+Enables end-to-end tests in simulation before the robotics middleware is integrated.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-020
+- TYPE: Parent
+  VALUE: SYS-FUNC-021
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Clock and log adapters
+
+[REQUIREMENT]
+UID: SW-CLKA-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: System uptime clock
+STATEMENT: >>>
+The clock adapter shall implement the clock port on the system uptime of the real-time operating system.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-013
+
+[REQUIREMENT]
+UID: SW-LOGA-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: RTOS logging
+STATEMENT: >>>
+The log adapter shall implement the log port on the logging service of the real-time operating system, with one log module per core component.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-OPS-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Diagnostic commands
+
+[REQUIREMENT]
+UID: SW-DIAG-001
+STATUS: Planned
+VERIFICATION: Test, Demonstration
+TITLE: Status command
+STATEMENT: >>>
+A diagnostic command shall display the firmware version, the operating state with its cause, and the uptime.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-OPS-003
+- TYPE: Parent
+  VALUE: SYS-FUNC-005
+
+[REQUIREMENT]
+UID: SW-DIAG-002
+STATUS: Planned
+VERIFICATION: Test, Demonstration
+TITLE: Counters command
+STATEMENT: >>>
+A diagnostic command shall display all health counters.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-OPS-003
+- TYPE: Parent
+  VALUE: SYS-OPS-002
+
+[REQUIREMENT]
+UID: SW-DIAG-003
+STATUS: Planned
+VERIFICATION: Test, Demonstration
+TITLE: Recovery command
+STATEMENT: >>>
+A diagnostic command shall trigger the recovery from the Fault state.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-OPS-003
+- TYPE: Parent
+  VALUE: SYS-FUNC-005
+
+[REQUIREMENT]
+UID: SW-DIAG-004
+STATUS: Planned
+VERIFICATION: Inspection, Test
+TITLE: Development configuration only
+STATEMENT: >>>
+The diagnostic commands shall be built only in the development configuration.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-OPS-003
+- TYPE: Parent
+  VALUE: SYS-CON-006
+
+[[/SECTION]]
+
