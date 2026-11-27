@@ -1,0 +1,347 @@
+[DOCUMENT]
+TITLE: EdgeForesight — Software Requirements: Portable Core
+VERSION: 0.1 (draft for review)
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: REQUIREMENT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATUS
+    TYPE: SingleChoice(Draft, Planned, Implemented, Verified)
+    REQUIRED: True
+  - TITLE: VERIFICATION
+    TYPE: MultipleChoice(Test, Analysis, Inspection, Demonstration)
+    REQUIRED: True
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: RATIONALE
+    TYPE: String
+    REQUIRED: False
+  - TITLE: COMMENT
+    TYPE: String
+    REQUIRED: False
+  RELATIONS:
+  - TYPE: Parent
+  - TYPE: File
+
+[TEXT]
+STATEMENT: >>>
+**Scope**
+
+- Software requirements of the portable core components:
+
+  - application: start-up and operating states;
+  - health;
+  - acquisition and features;
+  - detection and results.
+
+- Each requirement refines one or more system requirements (relation Parent).
+- Each requirement is verified by the tests that reference its UID.
+- Conventions, statuses and verification methods are those of the system requirements.
+<<<
+
+[[SECTION]]
+TITLE: Application
+
+[REQUIREMENT]
+UID: SW-APP-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Start-up sequence
+STATEMENT: >>>
+At start-up, the application shall initialise, in this order, the log, the clock, the health component, the transport, the sensor and the detector, and shall then enter the Running, Degraded or Fault state according to the results.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-005
+
+[REQUIREMENT]
+UID: SW-APP-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: State transitions
+STATEMENT: >>>
+The application shall change its operating state only on the events defined in the architecture: initialisation result, NPU error or recovery, loss or recovery of the link to the upper layer, sensor failure, reboot or recovery command.
+<<<
+COMMENT: >>>
+Transitions are defined by the operating states diagram of the architecture.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-005
+
+[REQUIREMENT]
+UID: SW-APP-003
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Sensor failure at start-up
+STATEMENT: >>>
+If the sensor port fails to start, the application shall enter the Fault state, record the cause, and keep the diagnostic interface available.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-006
+
+[REQUIREMENT]
+UID: SW-APP-004
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Sensor failure at run time
+STATEMENT: >>>
+If the sensor delivers no sample during a configurable time-out while running, the application shall enter the Fault state and record the cause.
+<<<
+COMMENT: >>>
+The default time-out is set in the build configuration; verified in simulation with the fault injection of the replay sensor.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-006
+
+[REQUIREMENT]
+UID: SW-APP-005
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Recovery command
+STATEMENT: >>>
+On a recovery command, the application shall leave the Fault state and restart the start-up sequence.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-005
+
+[REQUIREMENT]
+UID: SW-APP-006
+STATUS: Planned
+VERIFICATION: Test
+TITLE: State change reporting
+STATEMENT: >>>
+Every state change shall be logged with the previous state, the new state and the cause, and shall increment a state-change counter.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-005
+- TYPE: Parent
+  VALUE: SYS-OPS-001
+
+[REQUIREMENT]
+UID: SW-APP-007
+STATUS: Planned
+VERIFICATION: Inspection, Test
+TITLE: Threads and priorities
+STATEMENT: >>>
+The application shall run acquisition, processing and communication in three separate threads, acquisition with the highest priority and communication with the lowest; no lower-priority thread shall block a higher-priority one.
+<<<
+COMMENT: >>>
+Priorities and timing budgets are given in the concurrency design note.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-PERF-001
+- TYPE: Parent
+  VALUE: SYS-FUNC-022
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Health
+
+[REQUIREMENT]
+UID: SW-HLTH-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Counters
+STATEMENT: >>>
+The health component shall maintain at least the following counters: samples acquired, samples lost, windows processed, detections published, errors per module, dropped log messages and dropped publications.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-OPS-002
+
+[REQUIREMENT]
+UID: SW-HLTH-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Counter behaviour
+STATEMENT: >>>
+Counters shall be unsigned 32-bit values, shall only increase, and shall saturate at their maximum value instead of wrapping.
+<<<
+RATIONALE: >>>
+A wrapped counter would hide an error rate.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-OPS-002
+
+[REQUIREMENT]
+UID: SW-HLTH-003
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Health record
+STATEMENT: >>>
+The health component shall build a health record containing the operating state, the uptime, the counters and the active model version.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-021
+- TYPE: Parent
+  VALUE: SYS-OPS-002
+
+[REQUIREMENT]
+UID: SW-HLTH-004
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Periodic health publication
+STATEMENT: >>>
+The health record shall be published through the transport port with a configurable period [TBD-08].
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-021
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Acquisition and features
+
+[REQUIREMENT]
+UID: SW-ACQ-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Sample collection
+STATEMENT: >>>
+The acquisition component shall read the available samples from the sensor port without blocking and append them to a ring buffer of static size.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-001
+- TYPE: Parent
+  VALUE: SYS-PERF-001
+
+[REQUIREMENT]
+UID: SW-ACQ-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Sequence check
+STATEMENT: >>>
+The acquisition component shall check the sequence number of every sample and increment the samples-lost counter by the size of every gap.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-PERF-001
+
+[REQUIREMENT]
+UID: SW-ACQ-003
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Buffer overflow
+STATEMENT: >>>
+When the ring buffer is full, the acquisition component shall discard the incoming samples, count them as lost, and never block.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-PERF-001
+
+[REQUIREMENT]
+UID: SW-ACQ-004
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Windowing
+STATEMENT: >>>
+The acquisition component shall group the samples into windows of configurable length and overlap [TBD-01], and shall signal the processing thread when a window is complete.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-003
+
+[REQUIREMENT]
+UID: SW-FEAT-001
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Feature extraction
+STATEMENT: >>>
+The features component shall compute, for each window, the feature vector of the configured feature-set version.
+<<<
+COMMENT: >>>
+Feature set refined with the ML design; until then, a placeholder feature set (for example RMS per axis) is used.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-004
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Detection and results
+
+[REQUIREMENT]
+UID: SW-DET-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Detector interface
+STATEMENT: >>>
+The detectors shall implement a common interface that takes a feature vector and returns a decision and an anomaly score.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-010
+- TYPE: Parent
+  VALUE: SYS-FUNC-012
+
+[REQUIREMENT]
+UID: SW-DET-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Reference detector
+STATEMENT: >>>
+A reference detector, whose decision is a deterministic function of the feature vector, shall be available for integration tests, selectable by configuration.
+<<<
+RATIONALE: >>>
+Allows the whole chain to be tested before the ML and baseline detectors exist.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-010
+
+[REQUIREMENT]
+UID: SW-RES-001
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Detection record
+STATEMENT: >>>
+For each processed window, the results component shall build a detection record containing the timestamp of the window end, the decision, the anomaly score, the detector type and the model version.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-013
+
+[REQUIREMENT]
+UID: SW-RES-002
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Publication of results
+STATEMENT: >>>
+The results component shall pass each detection record to the transport port, and shall count the published and the dropped records.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-020
+- TYPE: Parent
+  VALUE: SYS-OPS-002
+
+[[/SECTION]]
+

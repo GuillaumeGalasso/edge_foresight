@@ -12,6 +12,7 @@ One record per significant decision: hard to reverse, with real alternatives. Ea
 | [0004](0004-model-artifacts.md) | Model artifacts, storage and update | Accepted |
 | [0005](0005-robotics-integration.md) | Robotics integration | Accepted |
 | [0006](0006-hardware-platforms-and-sensors.md) | Hardware platforms and sensors | Accepted |
+| [0007](0007-core-language.md) | Programming language of the device firmware | Accepted |
 
 ## Decisions to come
 

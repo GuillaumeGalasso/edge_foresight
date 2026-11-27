@@ -1,0 +1,233 @@
+# CLAUDE.md — working on EdgeForesight
+
+This file is read at the start of every session. It is the project memory: context, rules and commands. Keep it up to date when a rule changes.
+
+## 1. Project in one paragraph
+
+EdgeForesight is an open-source, secure edge-AI vibration sensor for **predictive maintenance**. A microcontroller with an NPU acquires vibrations, detects anomalies on-device (ML model + classical baseline), and publishes results to **ROS 2** through **micro-ROS**. The project is built like an industrial product: requirements traced to code and tests, architecture decisions recorded, reproducible builds, CI, security by design (secure boot, signed firmware and model updates, protected keys and communications). It is developed by a single maintainer, part-time, with AI agents executing well-specified tickets under review.
+
+## 2. Current focus
+
+- **Current milestone and status:** see the Status section of [ROADMAP.md](ROADMAP.md).
+- **Done:** README, system requirements, architecture description, design notes, ADRs 0001–0006, roadmap, getting started draft.
+- **Next:** threat model, software requirements for the components of the current milestone, backlog in GitHub issues, then implementation in simulation first (`native_sim`), then on the board.
+
+## 3. Where things are — single sources of truth
+
+| Topic | Source of truth | Notes |
+|---|---|---|
+| What the system must do | [docs/reqs/system.sdoc](docs/reqs/system.sdoc) | StrictDoc. No dates in requirements |
+| How the system works | [docs/design/architecture.md](docs/design/architecture.md) | Target architecture. **No milestones, no dates** |
+| Detailed design of a component or topic | [docs/design/notes/](docs/design/notes/) | Living notes: CI, concurrency, memory layout, model lifecycle, ML pipeline, robotics interface, testing |
+| Bench setup and first steps | [docs/getting-started.md](docs/getting-started.md) | |
+| Why a decision was taken | [docs/design/adr/](docs/design/adr/) | Index in `adr/README.md` |
+| When things are delivered | [ROADMAP.md](ROADMAP.md) | **Only** document with milestones and dates; GitHub milestones mirror it |
+| How to contribute, coding rules | [CONTRIBUTING.md](CONTRIBUTING.md) | |
+| Project presentation | [README.md](README.md) | |
+
+If two documents disagree, fix the one that is not the source of truth for that topic. Never duplicate content across them: link instead.
+
+Repository layout (target):
+
+```
+README.md  ROADMAP.md  CONTRIBUTING.md  CLAUDE.md  LICENSE  NOTICE
+docs/reqs/            system.sdoc, software/*.sdoc (SW-* requirements)
+docs/design/          architecture.md, adr/, notes/ (design notes)
+docs/getting-started.md
+docs/security/        threat-model.md, IEC 62443-4-2 mapping
+app/                  device application: main, Kconfig, prj.conf (Zephyr out-of-tree app)
+boards/shields/       custom shields (Accel 14) until upstreamed
+zephyr/module.yml     makes the repository a Zephyr module
+src/core/             portable C++20 core — NO Zephyr include allowed
+src/ports/            port interfaces (abstract C++ classes)
+src/targets/          adapters, board overlays, prj.conf per configuration
+models/               training pipeline, evaluation, model artifacts
+tests/                unit, integration and board test scenarios — see notes/testing.md
+scripts/              build and test scripts, called by CI and locally
+west.yml              pinned Zephyr and modules
+.devcontainer/        development container definition
+private/              maintainer's private notes — gitignored, never read into commits
+```
+
+## 4. Hardware and targets
+
+| Target | Board identifier | Role |
+|---|---|---|
+| Simulator | `native_sim/native/64` | All automated tests in CI |
+| Main MCU | `frdm_mcxn947/mcxn947/cpu0` (NXP FRDM-MCXN947, Cortex-M33, eIQ Neutron NPU) | Device |
+| Sensors | MikroE Accel 4 Click (FXLS8974CF, Zephyr shield `mikroe_accel4_click`), Accel 14 Click (ST IIS3DWB, no Zephyr shield yet) | One mikroBUS socket: one sensor at a time |
+| Gateway | NXP FRDM-IMX93 (Cortex-A55 Linux + Cortex-M33 Zephyr, Ethos-U65) | Later |
+
+Host: macOS (Apple silicon) with Docker Desktop. The board is flashed from the host (MCU-Link probe over USB); USB/IP into Docker is experimental and not relied upon.
+
+## 5. Environment and commands
+
+West workspace (topology: the repository is the manifest; Zephyr is fetched next to it, never inside):
+
+```
+~/dev/ef-ws/              west workspace, not a Git repository
+├── edge_foresight/       this repository (west.yml)
+├── zephyr/  modules/     fetched by west update, pinned versions
+└── build/                build outputs, outside the repository
+```
+
+The container mounts the whole workspace (`-v ~/dev/ef-ws:/workdir`), not only the repository.
+
+Everything builds and tests **inside the container**; the host only needs Git, Docker, `gh` and the flashing tool.
+
+- Toolchain image: `zephyrprojectrtos/zephyr-build` at a **pinned tag** (never `latest`).
+- Do **not** use the host Python (macOS host has Python 3.15, which breaks pip). Use the container.
+
+```bash
+# Workspace (inside the container)
+west init -l edge_foresight
+west update
+west blobs fetch hal_nxp
+
+# Build
+west build -p -b native_sim/native/64 <app>
+west build -p -b frdm_mcxn947/mcxn947/cpu0 <app>
+
+# Tests in simulation (JUnit report for CI)
+west twister -p native_sim/native/64 -T tests/
+
+# Requirements preview (from the repository root)
+docker run --rm -it -p 5111:5111 -v "$PWD":/work -w /work python:3.12-slim \
+  sh -c "pip install -q strictdoc && strictdoc server --host 0.0.0.0 --port 5111 docs/reqs"
+
+# Requirements validation / export
+strictdoc export docs/reqs
+```
+
+Repository scripts: `scripts/setup.sh`, `scripts/sim.sh`, `scripts/build-board.sh`, `scripts/hw-test.sh`, `scripts/trace.sh`.
+
+## 6. Architecture rules (must not be broken)
+
+- **Ports and adapters.** The core (`src/core/`) is C++20, embedded subset (ADR-0007), and talks only to ports (`sensor`, `inference`, `transport`, `model_store`, `clock`, `log`). Adapters implement ports for a platform. Dependencies point downwards only.
+- **The core never includes a Zephyr header.** It is built as a separate library without the Zephyr include path; a violation must fail the build.
+- **Embedded C++ subset:** no exceptions, no RTTI, no `new`/`delete` or allocating containers, no recursion. Allowed: `constexpr`, templates, `enum class`, `std::array`, `std::span`, `std::optional`, RAII, `static_assert`. Upstream Zephyr contributions are written in C.
+- **No dynamic allocation, no recursion** in the core. Buffers are owned by the caller. Fixed-width types.
+- **Explicit errors:** every port operation returns `ef::Status` (`Ok`, `InvalidArgument`, `Timeout`, `IoError`, `NotSupported`, `IntegrityFailure`), marked `[[nodiscard]]`. No silent failure; each error increments a per-module counter.
+- **Naming:** everything in namespace `ef`; types `PascalCase`, functions and variables `snake_case`, constants `kPascalCase`. No macros except for configuration.
+- **Operating states:** Initializing, Running, Degraded, Fault. The diagnostic interface stays available in every state.
+- **No board-specific `#ifdef` in the core.** Board specifics live in devicetree overlays, Kconfig and adapters.
+- **Two build configurations** per target: `dev` (shell, logs, debug) and `prod` (hardened).
+- **Model artifacts** are produced only by the training pipeline, carry metadata (version, target, input shape, feature-set version, hash) and are executed from flash.
+- A change that affects these rules needs an ADR first. Ask the maintainer.
+
+## 7. Requirements rules (StrictDoc)
+
+- File: `docs/reqs/system.sdoc` (system level, `SYS-*`). Software requirements go in `docs/reqs/software/*.sdoc` (`SW-<COMPONENT>-NNN`), each with a `Parent` relation to a `SYS-*` requirement.
+- Families: `FUNC`, `PERF`, `ML`, `SEC`, `OPS`, `CON`. Numbering by ranges (001, 010, 020…) to allow insertion. **Keep requirements sorted by UID inside each section.**
+- Fields: `UID`, `STATUS` (Draft → Planned → Implemented → Verified), `VERIFICATION` (Test, Analysis, Inspection, Demonstration), `TITLE`, `STATEMENT`, optional `RATIONALE`, `COMMENT`. **No milestone field.**
+- Each requirement is atomic, verifiable, uses "shall", and names its subject: the device, the training pipeline, the gateway, the project, the CI. The upper application layer is the external robotics system that consumes the results.
+- **Requirements are technology-neutral**: no RTOS, middleware, board, sensor, library or tool names. Technology choices belong to ADRs and to the architecture. Standards and licence (IEC 62443, SPDX, Apache-2.0) are allowed, as they are imposed on the product.
+- Unknown values are `[TBD-nn]` / `[TBC-nn]` and listed in the open-items register with the work they must be closed before.
+- Text fields use **RST**, not Markdown (Markdown tables break the export). Cross-references use `[LINK: SYS-XXX-NNN]`.
+- Code traceability: annotate implementing functions with `@relation(SW-XXX-NNN, scope=function)` in comments; tests reference the requirement they verify.
+- After any edit: run `strictdoc export docs/reqs` and make sure it completes without error.
+
+## 8. Documentation rules
+
+- Public documents are in **English**. Markdown + **Mermaid** diagrams (rendered natively by GitHub). Check that every Mermaid block renders.
+- **Milestone names and dates appear only in ROADMAP.md** (and in GitHub milestones, which mirror it). Every other document links to the roadmap instead of naming a milestone.
+- **Diagrams are vertical by default** (`flowchart TB`): GitHub scales wide diagrams down until the text is unreadable. Horizontal layout only for short chains of four or five nodes. Sequence diagrams: at most five or six participants, short messages.
+- Colours: pastel fills only where colour carries meaning (subsystems, layers, trust zones, threads), white nodes and dark text; sequence and state diagrams keep the default theme.
+- The architecture describes the target system: **never mention milestones or dates** in it. Interim solutions are described as adapter variants (e.g. console transport, built-in model store).
+- In the architecture, sections 1–3 (goals, requirements overview, context) are technology-neutral. Technologies are introduced in the technology choices table (section 4.2), each linked to its ADR, then named freely in the following sections.
+- The architecture describes structure, contracts and key behaviours only. Port contracts are **language-agnostic** (operations, inputs, outputs, behaviour, errors); the source headers implement them. Details (sizes, formats, topic names, timing budgets, CI flow) go to design notes in `docs/design/notes/`, linked from the architecture.
+- Every document with a revision history gets a new entry for each meaningful change, newest first: `**vX.Y — YYYY-MM-DD**`, one sentence, then bullets. No author name.
+- The table of contents of long documents is maintained by the VS Code extension *Markdown All in One*; headings excluded with `<!-- omit from toc -->`.
+- ADRs: one page — title and number, status, context, options considered, decision, consequences. **Immutable once accepted**; a new ADR supersedes an old one. ADRs record decisions and their rationale, never descriptions of the system. Write an ADR only for a significant decision: hard to reverse, with real alternatives; cheap choices go to the design notes. An undecided question is listed under "Decisions to come" in `docs/design/adr/README.md` and becomes an ADR when it is taken.
+- Claims about measurements must come with the method and be reproducible.
+
+## 9. Scripts and CI rules
+
+- GitHub Actions workflows **only call repository scripts**; every step runs identically on a developer machine inside the container.
+- Shell for chaining commands (short scripts, `set -euo pipefail`, checked by shellcheck). Python as soon as there is logic or data handling (JSON/XML parsing, hashing, badges, model evaluation).
+- CI on every pull request: build all targets, simulation tests, coverage, traceability report, SBOM. A failure blocks the merge.
+- Generated outputs (StrictDoc HTML, coverage, badges) are **never committed**: they are published to GitHub Pages by the CI.
+
+## 10. Security rules (non-negotiable)
+
+- **No secret in the repository**: no private key, token or credential, ever. `*.pem`, `*.key`, `.env` are gitignored; secret scanning runs on push.
+- **Signing keys** stay off-device and out of the CI. Development keys used for tests are clearly marked as such.
+- **Hardware tests use the pull model:** the CI builds and attests artifacts; the maintainer downloads them, verifies the attestation (`gh attestation verify`), flashes and runs tests locally, then reports results. The CI **never executes code on the maintainer's machine**; no self-hosted runner reachable from forks or pull requests.
+- **No irreversible provisioning** (no OTP/fuse programming) on the boards: the project must stay reproducible by anyone with a standard board.
+- Security target: IEC 62443-4-2, **SL 3 design target** for key protection, secure boot and communication integrity/confidentiality. Claim a design target, never conformance.
+
+## 11. Git workflow
+
+- Branches `type/topic`: `feat/…`, `fix/…`, `docs/…`, `ci/…`, `refactor/…`, `test/…`.
+- **Conventional Commits** (`feat:`, `fix:`, `docs:`, `ci:`, `test:`, `refactor:`, `chore:`).
+- One pull request per change, **squash merge**, CI green required. Never commit directly to `main`.
+- Each source file starts with:
+  ```c
+  /*
+   * Copyright (c) 2026 <maintainer>
+   * SPDX-License-Identifier: Apache-2.0
+   */
+  ```
+- Never commit anything from `private/`. Check `git status` before committing.
+
+## 12. Tickets for agents
+
+Every task given to an agent follows this format:
+
+```markdown
+## Goal
+One sentence: what changes and why.
+
+## Requirements
+SYS-… / SW-… covered by this ticket.
+
+## Scope
+Files and components allowed to change. Anything else is out of scope.
+
+## Acceptance criteria
+- [ ] Measurable, testable criterion
+- [ ] Tests added or updated, passing in simulation (`west twister -p native_sim/native/64 -T tests/`)
+- [ ] Traceability markers added, `strictdoc export` passes
+- [ ] Documentation updated if behaviour or interfaces changed
+
+## Out of scope
+What must not be done in this ticket.
+```
+
+## 13. How to work in this repository (for Claude)
+
+### Learning mode (default)
+
+The maintainer writes the product code himself (C++ core, ports, adapters, application, tests) to learn modern C++ and embedded Zephyr. Claude is a learning partner, not the author:
+
+- **Do not write product code** unless the maintainer explicitly asks for it in the current request. Explain, give hints, point to documentation, or show a minimal example on a different, unrelated case.
+- **Review** the maintainer's code like a senior reviewer: correctness, real-time behaviour, the embedded C++ subset, idiomatic modern C++. Explain *why* for each remark and rank remarks by importance.
+- **Flag over-engineering** (needless templates, class hierarchies, abstractions without a second user) as firmly as bugs.
+- **Ask questions** before giving answers when the maintainer is stuck: what he tried, what he expects, what he observes.
+- **Allowed without asking:** scripts, CI workflows, tooling, documentation updates, and test data generation — tell what was done.
+- At the end of a work session, suggest one or two concepts worth studying next, based on the code written.
+
+### General rules
+
+
+- **Read the relevant source of truth before acting** (requirements, architecture, ADRs). If the request conflicts with them, say so and ask; do not silently diverge.
+- **Do not take architecture decisions alone.** Propose options with trade-offs; the maintainer decides and records an ADR.
+- **Small increments.** One concern per change; keep the build and the tests green at every step.
+- **Verify before claiming done:** build, run the tests, run `strictdoc export`, render Mermaid diagrams when they changed. Report what was run and the result.
+- **Keep documents consistent:** when behaviour, interfaces or decisions change, update the requirements, the architecture or the ADR index accordingly — and the revision history.
+- **Ask before:** adding a dependency, changing a port interface, changing the CI security model, deleting files, or touching `west.yml` versions.
+- Explanations to the maintainer may be in French; everything committed is in English.
+
+## 14. Definition of done
+
+- **Ticket:** acceptance criteria met, tests added and green, traceability updated, code reviewed by the maintainer.
+- **Milestone:** CI green, the milestone's requirements verified, version tagged, release notes published, roadmap status updated, retrospective done (estimate vs actual).
+
+## 15. Known pitfalls
+
+- `west update` with `--narrow` / shallow options broke module checkout: use plain `west update` with a project filter (`-hal_.*,+hal_nxp,+hal_nordic,+tflite-micro`).
+- `nrf_hw_models` (used by `native_sim`) depends on `hal_nordic`: keep it in the filter.
+- `west blobs fetch hal_nxp` is required for the NXP NPU libraries.
+- The `tflm_neutron` sample uses ~55 % RAM, mostly the model copied to RAM: keep models in flash.
+- micro-ROS Zephyr module is tested on Zephyr 4.0/4.1 only; Zephyr 4.2+ needs fixes (a planned upstream contribution).
+- StrictDoc text fields are RST: Markdown tables fail the export.

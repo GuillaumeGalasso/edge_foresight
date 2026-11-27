@@ -19,11 +19,11 @@ The same application logic must run on a host simulation, on a microcontroller w
 
 ## Decision
 
-The application logic lives in a portable core written in C11, which talks only to ports: sensor, inference, transport, model store, clock and log. Adapters implement the ports for each platform. The inference port has one adapter per engine (CPU engine, NXP eIQ Neutron, Arm Ethos-U), and the model only uses operators supported by every engine. The core is built as a separate library without access to the RTOS headers, so a forbidden dependency fails the build.
+The application logic lives in a portable core (language: see ADR-0007), which talks only to ports: sensor, inference, transport, model store, clock and log. Adapters implement the ports for each platform. The inference port has one adapter per engine (CPU engine, NXP eIQ Neutron, Arm Ethos-U), and the model only uses operators supported by every engine. The core is built as a separate library without access to the RTOS headers, so a forbidden dependency fails the build.
 
 ## Consequences
 
 - Adding a target or an NPU does not change the core; the core tests run unchanged everywhere.
-- Every adapter of a port passes the same contract test suite; inference adapters must agree on frozen reference vectors.
+- The core is unit-tested on the host with fake ports; inference adapters must agree on frozen reference vectors.
 - An operator unsupported by an NPU falls back to the CPU and shows up in the measurements.
 - No dynamic allocation and explicit statuses in every port keep the core deterministic.

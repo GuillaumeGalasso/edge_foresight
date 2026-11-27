@@ -624,10 +624,10 @@ STATUS: Draft
 VERIFICATION: Inspection, Test
 TITLE: Production configuration
 STATEMENT: >>>
-The production configuration shall disable the debug port and the diagnostic interface.
+The production configuration of the device shall disable the debug port and the diagnostic interface. The production configuration of the gateway shall disable its debug console and shall allow remote administration only with key-based authentication, without default credentials.
 <<<
 COMMENT: >>>
-On the development board, the debug port is disabled by configuration; permanent locking (fuses) is out of scope.
+On the development board, the debug port is disabled by configuration; permanent locking (fuses) is out of scope. Physical access therefore remains a full compromise, accepted in the threat model.
 <<<
 
 [REQUIREMENT]
@@ -703,6 +703,18 @@ The project shall document how signing keys are generated, stored off-device, ro
 <<<
 RATIONALE: >>>
 The strength of secure boot and signed updates rests entirely on the protection of the signing keys.
+<<<
+
+[REQUIREMENT]
+UID: SYS-SEC-022
+STATUS: Draft
+VERIFICATION: Test
+TITLE: Robust input handling
+STATEMENT: >>>
+The device shall check every external input (messages, remote management commands, update packages) against its expected format and bounds before use, shall reject malformed input without affecting detection, and shall count rejections. The signature of an update package shall be verified before its content is parsed.
+<<<
+RATIONALE: >>>
+A parsing flaw on an input reachable from the network turns into code execution on the device.
 <<<
 
 [[/SECTION]]
@@ -894,10 +906,10 @@ STATUS: Planned
 VERIFICATION: Inspection
 TITLE: Control of hardware test execution
 STATEMENT: >>>
-Only the maintainer shall be able to start hardware tests, and the CI shall never execute code on the maintainer's machine.
+Only the maintainer shall be able to start hardware tests, only on commits the maintainer has reviewed, and the CI shall never execute code on the maintainer's machine.
 <<<
 RATIONALE: >>>
-Protects the maintainer's machine against code from forks and pull requests.
+Protects the maintainer's machine against code from forks and pull requests. A provenance attestation proves where an artifact was built, not that its content is harmless; hence the review before any hardware test.
 <<<
 
 [REQUIREMENT]

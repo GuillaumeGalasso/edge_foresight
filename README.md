@@ -1,12 +1,12 @@
 # EdgeForesight
 
-**A secure edge-AI sensor for predictive maintenance. From the NPU to the robotics layer.**
+**A secure edge-AI sensor for predictive maintenance — from the NPU to the robotics layer — built with industrial rigor, in the open.**
 
-[![CI](https://github.com/<OWNER>/edge_foresight/actions/workflows/ci.yml/badge.svg)](https://github.com/<OWNER>/edge_foresight/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/endpoint?url=https://<OWNER>.github.io/edge_foresight/badges/tests.json)](https://github.com/<OWNER>/edge_foresight/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/endpoint?url=https://<OWNER>.github.io/edge_foresight/badges/coverage.json)](https://<OWNER>.github.io/edge_foresight/coverage/)
-[![Requirements verified](https://img.shields.io/endpoint?url=https://<OWNER>.github.io/edge_foresight/badges/requirements.json)](https://<OWNER>.github.io/edge_foresight/requirements/)
-[![Hardware tests](https://img.shields.io/endpoint?url=https://<OWNER>.github.io/edge_foresight/badges/hw-tests.json)](docs/design/notes/ci.md#hardware-test-flow-pull-model)
+[![CI](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/ci.yml/badge.svg)](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/endpoint?url=https://GuillaumeGalasso.github.io/edge_foresight/badges/tests.json)](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://GuillaumeGalasso.github.io/edge_foresight/badges/coverage.json)](https://GuillaumeGalasso.github.io/edge_foresight/coverage/)
+[![Requirements verified](https://img.shields.io/endpoint?url=https://GuillaumeGalasso.github.io/edge_foresight/badges/requirements.json)](https://GuillaumeGalasso.github.io/edge_foresight/requirements/)
+[![Hardware tests](https://img.shields.io/endpoint?url=https://GuillaumeGalasso.github.io/edge_foresight/badges/hw-tests.json)](docs/design/notes/ci.md#hardware-test-flow-pull-model)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
 <!-- TODO: 10-second demo GIF: a tap on the sensor → anomaly detected on the NPU → message received by the robotics layer -->
@@ -57,7 +57,7 @@ Full description: **[Architecture](docs/design/architecture.md)** · Decisions: 
 
 ## Project status
 
-Status and planning: **[Roadmap](ROADMAP.md)** · Changes: **[Releases](https://github.com/<OWNER>/edge_foresight/releases)**
+Status and planning: **[Roadmap](ROADMAP.md)** · Changes: **[Releases](https://github.com/GuillaumeGalasso/edge_foresight/releases)**
 
 ## Results
 
@@ -77,7 +77,7 @@ See **[Getting started](docs/getting-started.md)**: bench setup, development con
 
 | Practice | Where |
 |---|---|
-| Requirements, traced to code and tests | [docs/reqs/](docs/reqs/) · [traceability report](https://<OWNER>.github.io/edge_foresight/requirements/) |
+| Requirements, traced to code and tests | [docs/reqs/](docs/reqs/) · [traceability report](https://GuillaumeGalasso.github.io/edge_foresight/requirements/) |
 | Architecture, decisions and design notes | [docs/design/](docs/design/) |
 | Tests | Unit and integration tests in simulation on every commit, system tests on hardware |
 | Hardware tests on verified CI artifacts | [ADR-0003](docs/design/adr/0003-hardware-test-security.md) |
@@ -111,3 +111,7 @@ Progress notes and articles: coming soon.
 ## License
 
 Apache-2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Author
+
+Guillaume Galasso — Embedded Software Lead.

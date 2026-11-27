@@ -2,13 +2,20 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.1 — for review |
+| **Status** | Draft v0.2 — for review |
 | **Scope** | Target architecture of the whole system: device, training pipeline and gateway. It describes what the system is made of and how it works, not when each part is delivered: see the [roadmap](../../ROADMAP.md). |
 | **Inputs** | [System requirements](../reqs/system.sdoc) |
 | **Decisions** | [ADRs](adr/) |
 | **Structure** | Goals first, then views from the outside in: context, containers, components, runtime, deployment and data, then concepts that cut across all of them. Views are technology-neutral; the last section maps each element to the technology chosen and to the ADR that justifies it. Diagrams follow the C4 model, which describes a system at increasing levels of zoom: context (the system and its environment), containers (the deployable and executable units), components (the building blocks inside a container). Details of each topic are in the [design notes](notes/). |
 
 ### Revision history <!-- omit from toc -->
+
+**v0.2 — 2026-11-26**
+
+Firmware language decided:
+
+- ADR-0007 added to the decisions and to the technology mapping
+- Verification reduced to unit, integration and board tests, with a testing note
 
 **v0.1 — 2026-11-25**
 
@@ -292,7 +299,7 @@ Rules common to all ports:
 
 Records exchanged: a **sample** (three-axis acceleration, sequence number), a **detection** (window end time, decision, score, detector type, model version) and a **health** record (state, uptime, counters per module, model version).
 
-Every adapter of a port passes the same contract test suite: for example, every inference adapter returns the same decision on the reference vectors (SYS-ML-006). Each operation is specified in detail by the software requirements.
+Inference adapters must give the same decision on frozen reference vectors (SYS-ML-006). Each operation is specified in detail by the software requirements.
 
 ---
 
@@ -448,15 +455,17 @@ Threat model: `docs/security/threat-model.md` (SYS-SEC-001).
 
 ### 9.5 Verification
 
-| Level | What | Where |
-|---|---|---|
-| Unit | Core modules in isolation, ports replaced by stubs | Host simulation |
-| Contract | Each adapter against its port contract | Host simulation, then board |
-| Integration | Replay → features → detector → results | Host simulation |
-| System | Real vibration → result received by the upper layer | Board |
-| Model | Metrics, quantization degradation, cross-target consistency | CI, board |
+Every requirement verified by test has at least one test that references it.
 
-Every CI step calls a repository script that runs identically on a developer machine (SYS-CON-011). Pipeline and hardware test flow: [CI note](notes/ci.md).
+| Kind | What | Where |
+|---|---|---|
+| Unit | One core module, with fake ports | Host simulation |
+| Integration | Replay → features → detector → results, injected faults | Host simulation |
+| Board tests | Device application driven from the host: start-up, real time, target consistency, secure update, recovery | Board |
+
+Model metrics and cross-target consistency are checked by the evaluation gates of the ML pipeline.
+
+Every CI step calls a repository script that runs identically on a developer machine (SYS-CON-011). Pipeline and hardware test flow: [CI note](notes/ci.md). Test layout and naming: [Testing note](notes/testing.md).
 
 ---
 
@@ -472,6 +481,7 @@ Every CI step calls a repository script that runs identically on a developer mac
 | [0004](adr/0004-model-artifacts.md) | One signed model artifact per target, stored in its own flash slots, executed from flash, updated independently |
 | [0005](adr/0005-robotics-integration.md) | Results reach ROS 2 through micro-ROS |
 | [0006](adr/0006-hardware-platforms-and-sensors.md) | FRDM-MCXN947, FRDM-IMX93, FXLS8974CF and IIS3DWB |
+| [0007](adr/0007-core-language.md) | Application firmware in C++20, embedded subset; upstream RTOS code in C |
 
 Decisions still to come (secure communications, isolation and key storage, gateway operating system) are listed in the [ADR index](adr/README.md).
 
@@ -480,6 +490,7 @@ Decisions still to come (secure communications, isolation and key storage, gatew
 | Element | Technology | ADR |
 |---|---|---|
 | Real-time operating system | Zephyr RTOS | 0001 |
+| Firmware language | C++20, embedded subset (no exceptions, RTTI or dynamic allocation) | 0007 |
 | Host simulation target | Zephyr `native_sim` | 0001 |
 | Build, dependency and test tooling | west, Twister, ztest, pinned container image | 0001 |
 | Microcontroller with NPU | NXP FRDM-MCXN947 (Cortex-M33, eIQ Neutron NPU) | 0006 |

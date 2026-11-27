@@ -2,7 +2,9 @@
 
 ## Coding rules
 
-- C11 for the core, no dynamic allocation, no recursion, fixed-width types, explicit error returns.
+- C++20 for the application firmware, embedded subset (ADR-0007): no exceptions, no RTTI, no dynamic allocation, no recursion, errors returned as values.
+- C for code contributed upstream to Zephyr, following the Zephyr coding guidelines.
+- MISRA C++:2023 as a reference for the coding rules, without formal compliance.
 - One header per port; no global mutable state outside `app` and `health`.
 - Static analysis in CI (SYS-CON-020); SPDX header in every file (SYS-CON-015).
 

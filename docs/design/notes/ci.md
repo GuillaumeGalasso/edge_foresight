@@ -62,6 +62,8 @@ Commands used at each step:
 Rules:
 
 - The CI never executes code on the maintainer's machine; hardware tests are started only by the maintainer.
+- Hardware tests run only on `main` or on a pull request the maintainer has reviewed: an attestation proves where an artifact was built, not that it is harmless.
 - Binaries **and** test scripts come from the CI artifact and are verified before use.
 - Results are reported with a fine-grained token limited to this repository, with the commit status permission only, and an expiry date.
 - No self-hosted runner reachable from forks or pull requests.
+- Workflows declare minimal `permissions`, never use `pull_request_target`, and pin third-party actions by commit SHA.
