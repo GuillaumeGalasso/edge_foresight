@@ -79,7 +79,7 @@ See **[Getting started](docs/getting-started.md)**: bench setup, development con
 |---|---|
 | Requirements, traced to code and tests | [docs/reqs/](docs/reqs/) · [traceability report](https://GuillaumeGalasso.github.io/edge_foresight/requirements/) |
 | Architecture, decisions and design notes | [docs/design/](docs/design/) |
-| Tests | Unit and integration tests in simulation on every commit, system tests on hardware |
+| Tests | Unit and integration tests in simulation on every commit, board tests on hardware ([testing note](docs/design/notes/testing.md)) |
 | Hardware tests on verified CI artifacts | [ADR-0003](docs/design/adr/0003-hardware-test-security.md) |
 | Security mapping and threat model | [docs/security/](docs/security/) |
 | Contributing and coding rules | [CONTRIBUTING.md](CONTRIBUTING.md) |
@@ -87,15 +87,22 @@ See **[Getting started](docs/getting-started.md)**: bench setup, development con
 ## Repository layout
 
 ```
-docs/reqs/       Requirements (StrictDoc)
-docs/design/     Architecture, ADRs, design notes
-docs/security/   Threat model, IEC 62443-4-2 mapping
-src/core/        Portable core (no OS dependency)
-src/ports/       Port interfaces
-src/targets/     Board and simulator adapters, configurations
-models/          Training, evaluation, model artifacts
-tests/           Unit, integration and system tests
-scripts/         Build and test scripts (used by CI and locally)
+edge_foresight/
+├── app/                  Device application (Zephyr)
+├── boards/               Custom shields
+├── src/
+│   ├── core/             Portable core (no OS dependency)
+│   ├── ports/            Port interfaces
+│   └── targets/          Board and simulator adapters, configurations
+├── tests/                Unit, integration and board tests
+├── models/               Training, evaluation, model artifacts
+├── docs/
+│   ├── reqs/             Requirements (StrictDoc)
+│   ├── design/           Architecture, ADRs, design notes
+│   └── security/         Threat model, IEC 62443-4-2 mapping
+├── scripts/              Build and test scripts (used by CI and locally)
+├── .devcontainer/        Development container
+└── west.yml              Pinned Zephyr version and modules
 ```
 
 ## Upstream contributions

@@ -1,0 +1,6 @@
+# Makes this repository a Zephyr module: custom boards and shields
+# under boards/ are found by the build system.
+name: edge_foresight
+build:
+  settings:
+    board_root: .

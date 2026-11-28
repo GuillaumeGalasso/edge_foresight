@@ -1,0 +1,19 @@
+# West manifest: the single place where the Zephyr version is pinned.
+# Only the modules the project needs are fetched (name-allowlist).
+manifest:
+  remotes:
+    - name: zephyrproject
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject
+      revision: v4.5.0
+      import:
+        name-allowlist:
+          - cmsis
+          - cmsis_6
+          - hal_nxp
+
+  self:
+    path: edge_foresight

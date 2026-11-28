@@ -9,8 +9,8 @@ EdgeForesight is an open-source, secure edge-AI vibration sensor for **predictiv
 ## 2. Current focus
 
 - **Current milestone and status:** see the Status section of [ROADMAP.md](ROADMAP.md).
-- **Done:** README, system requirements, architecture description, design notes, ADRs 0001–0006, roadmap, getting started draft.
-- **Next:** threat model, software requirements for the components of the current milestone, backlog in GitHub issues, then implementation in simulation first (`native_sim`), then on the board.
+- **Done:** project framing — system and software requirements, architecture, ADRs, design notes, threat model, roadmap, backlog in GitHub issues; development environment (west workspace, container, build scripts).
+- **Next:** the open issues of the current GitHub milestone, in order: simulation first (`native_sim`), then the board.
 
 ## 3. Where things are — single sources of truth
 
@@ -58,7 +58,7 @@ private/              maintainer's private notes — gitignored, never read into
 | Sensors | MikroE Accel 4 Click (FXLS8974CF, Zephyr shield `mikroe_accel4_click`), Accel 14 Click (ST IIS3DWB, no Zephyr shield yet) | One mikroBUS socket: one sensor at a time |
 | Gateway | NXP FRDM-IMX93 (Cortex-A55 Linux + Cortex-M33 Zephyr, Ethos-U65) | Later |
 
-Host: macOS (Apple silicon) with Docker Desktop. The board is flashed from the host (MCU-Link probe over USB); USB/IP into Docker is experimental and not relied upon.
+Host: macOS (Apple silicon) with Docker Desktop. The container only builds; the board is flashed from the host with NXP LinkServer through the MCU-Link probe (USB/IP into Docker is not used).
 
 ## 5. Environment and commands
 
@@ -75,31 +75,36 @@ The container mounts the whole workspace (`-v ~/dev/ef-ws:/workdir`), not only t
 
 Everything builds and tests **inside the container**; the host only needs Git, Docker, `gh` and the flashing tool.
 
-- Toolchain image: `zephyrprojectrtos/zephyr-build` at a **pinned tag** (never `latest`).
+- Toolchain image: `ghcr.io/zephyrproject-rtos/zephyr-build`, pinned in `.devcontainer/Dockerfile` (never `latest`). Zephyr and modules are pinned in `west.yml`. Each version lives in one file only.
 - Do **not** use the host Python (macOS host has Python 3.15, which breaks pip). Use the container.
 
 ```bash
-# Workspace (inside the container)
-west init -l edge_foresight
-west update
-west blobs fetch hal_nxp
+# Set up: build the image, init and update the workspace, check the SDK version
+scripts/setup.sh
 
-# Build
-west build -p -b native_sim/native/64 <app>
-west build -p -b frdm_mcxn947/mcxn947/cpu0 <app>
+# Build (in the container) and print the SHA-256 of the binary
+scripts/build.sh native_sim/native/64 <app>
+scripts/build.sh frdm_mcxn947/mcxn947/cpu0 <app> [build_dir]
 
-# Tests in simulation (JUnit report for CI)
-west twister -p native_sim/native/64 -T tests/
+# Any command in the container (-h for examples)
+scripts/container.sh build/native_sim_native_64/zephyr/zephyr.exe
+scripts/container.sh west twister -p native_sim/native/64 -T edge_foresight/tests
+
+# Flash (on the host)
+LinkServer flash MCXN947:FRDM-MCXN947 load ../build/<build_dir>/zephyr/zephyr.elf
+
+# Serial console (on the host)
+screen /dev/cu.usbmodemXXXX 115200
+
+# Requirements validation / export
+scripts/container.sh strictdoc export edge_foresight/docs/reqs
 
 # Requirements preview (from the repository root)
 docker run --rm -it -p 5111:5111 -v "$PWD":/work -w /work python:3.12-slim \
   sh -c "pip install -q strictdoc && strictdoc server --host 0.0.0.0 --port 5111 docs/reqs"
-
-# Requirements validation / export
-strictdoc export docs/reqs
 ```
 
-Repository scripts: `scripts/setup.sh`, `scripts/sim.sh`, `scripts/build-board.sh`, `scripts/hw-test.sh`, `scripts/trace.sh`.
+Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/container.sh`. Planned: `test.sh`, `flash.sh`, `hwtest.sh`, `trace.sh`.
 
 ## 6. Architecture rules (must not be broken)
 
@@ -164,7 +169,7 @@ Repository scripts: `scripts/setup.sh`, `scripts/sim.sh`, `scripts/build-board.s
 - Each source file starts with:
   ```c
   /*
-   * Copyright (c) 2026 <maintainer>
+   * Copyright (c) 2026 Guillaume Galasso
    * SPDX-License-Identifier: Apache-2.0
    */
   ```
@@ -209,7 +214,6 @@ The maintainer writes the product code himself (C++ core, ports, adapters, appli
 
 ### General rules
 
-
 - **Read the relevant source of truth before acting** (requirements, architecture, ADRs). If the request conflicts with them, say so and ask; do not silently diverge.
 - **Do not take architecture decisions alone.** Propose options with trade-offs; the maintainer decides and records an ADR.
 - **Small increments.** One concern per change; keep the build and the tests green at every step.
@@ -225,9 +229,12 @@ The maintainer writes the product code himself (C++ core, ports, adapters, appli
 
 ## 15. Known pitfalls
 
-- `west update` with `--narrow` / shallow options broke module checkout: use plain `west update` with a project filter (`-hal_.*,+hal_nxp,+hal_nordic,+tflite-micro`).
-- `nrf_hw_models` (used by `native_sim`) depends on `hal_nordic`: keep it in the filter.
-- `west blobs fetch hal_nxp` is required for the NXP NPU libraries.
+- Git in the container refuses the mounted workspace ("dubious ownership"): the image declares `safe.directory '*'`.
+- The SDK of the image must match `zephyr/SDK_VERSION`: `scripts/setup.sh` checks it and stops on mismatch. Update `.devcontainer/Dockerfile` and `west.yml` together.
+- The FRDM-MCXN947 build produces no `.hex`: flash `zephyr.elf`. The SHA-256 is computed on `zephyr.bin`.
+- `hello_world` prints once at boot: open the serial console first, then press RESET (not ISP).
+- Modules are filtered by `name-allowlist` in `west.yml`: a new module (TFLM, MCUboot, TF-M…) must be added there.
+- `west blobs fetch hal_nxp` will be required for the NXP NPU libraries.
 - The `tflm_neutron` sample uses ~55 % RAM, mostly the model copied to RAM: keep models in flash.
 - micro-ROS Zephyr module is tested on Zephyr 4.0/4.1 only; Zephyr 4.2+ needs fixes (a planned upstream contribution).
 - StrictDoc text fields are RST: Markdown tables fail the export.
