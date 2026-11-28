@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Guillaume Galasso
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "EdgeForesight application"
+
+config EF_BUILD_PROD
+	bool "Production build"
+	help
+	  Set by prod.conf: hardened production configuration.
+	  Used to report the build configuration only. Features are
+	  enabled or disabled by their own options, never by this one.
+
+config EF_BUILD_CONFIG_NAME
+	string
+	default "prod" if EF_BUILD_PROD
+	default "dev"
+	help
+	  Name of the build configuration, derived from EF_BUILD_PROD.
+	  Do not set it in a .conf file.
+
+source "Kconfig.zephyr"

@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+
+# Copyright (c) 2026 Guillaume Galasso
+# SPDX-License-Identifier: Apache-2.0
+
 # Runs a command in the development container, with the whole west workspace
 # mounted at /workdir. Without arguments, opens an interactive shell.
 set -euo pipefail
@@ -18,8 +22,9 @@ Examples:
   scripts/container.sh strictdoc export edge_foresight/docs/reqs
 
 Related scripts:
-  scripts/setup.sh    build the image and set up the workspace
-  scripts/build.sh    build an application and print its SHA-256
+  scripts/setup.sh      build the image and set up the workspace
+  scripts/build.sh      build an application and print its SHA-256
+  scripts/build-all.sh  build every board/configuration of the application
 EOF
 }
 
@@ -45,7 +50,7 @@ if [[ $# -eq 0 ]]; then
   set -- bash
 fi
 
-docker run --rm "${tty_args[@]}" \
+docker run --rm ${tty_args[@]+"${tty_args[@]}"} \
   -v "${ws_dir}:/workdir" \
   -w "/workdir" \
   -e SOURCE_DATE_EPOCH="${source_date_epoch}" \

@@ -35,12 +35,12 @@ docs/reqs/            system.sdoc, software/*.sdoc (SW-* requirements)
 docs/design/          architecture.md, adr/, notes/ (design notes)
 docs/getting-started.md
 docs/security/        threat-model.md, IEC 62443-4-2 mapping
-app/                  device application: main, Kconfig, prj.conf (Zephyr out-of-tree app)
+app/                  device application: main, Kconfig, prj.conf, prod.conf, VERSION, boards/ overlays (Zephyr conventions)
 boards/shields/       custom shields (Accel 14) until upstreamed
 zephyr/module.yml     makes the repository a Zephyr module
 src/core/             portable C++20 core — NO Zephyr include allowed
 src/ports/            port interfaces (abstract C++ classes)
-src/targets/          adapters, board overlays, prj.conf per configuration
+src/targets/          adapters (platform code only)
 models/               training pipeline, evaluation, model artifacts
 tests/                unit, integration and board test scenarios — see notes/testing.md
 scripts/              build and test scripts, called by CI and locally
@@ -83,15 +83,19 @@ Everything builds and tests **inside the container**; the host only needs Git, D
 scripts/setup.sh
 
 # Build (in the container) and print the SHA-256 of the binary
-scripts/build.sh native_sim/native/64 <app>
-scripts/build.sh frdm_mcxn947/mcxn947/cpu0 <app> [build_dir]
+# The application defaults to edge_foresight/app; output in build/<app>/<config>/<board>/
+scripts/build.sh native_sim/native/64                               # dev
+scripts/build.sh frdm_mcxn947/mcxn947/cpu0 --config prod
+scripts/build.sh native_sim/native/64 zephyr/samples/hello_world    # any other application
+scripts/build-all.sh                                                # the whole build matrix
 
 # Any command in the container (-h for examples)
-scripts/container.sh build/native_sim_native_64/zephyr/zephyr.exe
+scripts/container.sh build/app/dev/native_sim_native_64/zephyr/zephyr.exe
 scripts/container.sh west twister -p native_sim/native/64 -T edge_foresight/tests
 
-# Flash (on the host)
-LinkServer flash MCXN947:FRDM-MCXN947 load ../build/<build_dir>/zephyr/zephyr.elf
+# Flash (on the host, with LinkServer) and print the SHA-256 of the flashed binary
+scripts/flash.sh frdm_mcxn947/mcxn947/cpu0                          # dev
+scripts/flash.sh frdm_mcxn947/mcxn947/cpu0 --config prod
 
 # Serial console (on the host)
 screen /dev/cu.usbmodemXXXX 115200
@@ -104,7 +108,7 @@ docker run --rm -it -p 5111:5111 -v "$PWD":/work -w /work python:3.12-slim \
   sh -c "pip install -q strictdoc && strictdoc server --host 0.0.0.0 --port 5111 docs/reqs"
 ```
 
-Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/container.sh`. Planned: `test.sh`, `flash.sh`, `hwtest.sh`, `trace.sh`.
+Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/build-all.sh`, `scripts/flash.sh`, `scripts/container.sh`. Shared conventions (paths, default application, configurations, build directory layout, colours) live in `scripts/lib/common.sh`: change them there, never in a script. Planned: `test.sh`, `hwtest.sh`, `trace.sh`.
 
 ## 6. Architecture rules (must not be broken)
 
@@ -116,7 +120,7 @@ Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/container.s
 - **Naming:** everything in namespace `ef`; types `PascalCase`, functions and variables `snake_case`, constants `kPascalCase`. No macros except for configuration.
 - **Operating states:** Initializing, Running, Degraded, Fault. The diagnostic interface stays available in every state.
 - **No board-specific `#ifdef` in the core.** Board specifics live in devicetree overlays, Kconfig and adapters.
-- **Two build configurations** per target: `dev` (shell, logs, debug) and `prod` (hardened).
+- **Two build configurations:** `dev` (shell, logs, debug) and `prod` (hardened). Same compiler options; prod only removes modules. Production is built for the board only.
 - **Model artifacts** are produced only by the training pipeline, carry metadata (version, target, input shape, feature-set version, hash) and are executed from flash.
 - A change that affects these rules needs an ADR first. Ask the maintainer.
 
@@ -232,7 +236,10 @@ The maintainer writes the product code himself (C++ core, ports, adapters, appli
 - Git in the container refuses the mounted workspace ("dubious ownership"): the image declares `safe.directory '*'`.
 - The SDK of the image must match `zephyr/SDK_VERSION`: `scripts/setup.sh` checks it and stops on mismatch. Update `.devcontainer/Dockerfile` and `west.yml` together.
 - The FRDM-MCXN947 build produces no `.hex`: flash `zephyr.elf`. The SHA-256 is computed on `zephyr.bin`.
-- `hello_world` prints once at boot: open the serial console first, then press RESET (not ISP).
+- The boot banner prints once: open the serial console first, then press RESET (not ISP).
+- Probe or serial port not listed after a USB change: unplug the board for a few seconds and plug it back on the MCU-Link port.
+- A Kconfig option that is `n` defines no macro at all: test booleans with `IS_ENABLED(CONFIG_…)`, never use them as values.
+- `zephyr/module.yml` declares `board_root` only once a `boards/` directory exists, otherwise CMake warns.
 - Modules are filtered by `name-allowlist` in `west.yml`: a new module (TFLM, MCUboot, TF-M…) must be added there.
 - `west blobs fetch hal_nxp` will be required for the NXP NPU libraries.
 - The `tflm_neutron` sample uses ~55 % RAM, mostly the model copied to RAM: keep models in flash.
