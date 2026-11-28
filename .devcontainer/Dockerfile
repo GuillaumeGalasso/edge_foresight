@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Guillaume Galasso
+# SPDX-License-Identifier: Apache-2.0
+
 # Development and CI image.
 
 # Zephyr v4.5.0 expects Zephyr SDK 1.0.1 (zephyr-build v0.30.0).

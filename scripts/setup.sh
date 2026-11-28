@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+
+# Copyright (c) 2026 Guillaume Galasso
+# SPDX-License-Identifier: Apache-2.0
+
 # Builds the development image and initialises or updates the west workspace.
 # Fails if the SDK in the image does not match the SDK expected by the pinned Zephyr.
 # Run from anywhere; safe to run again.
