@@ -100,6 +100,9 @@ scripts/flash.sh frdm_mcxn947/mcxn947/cpu0 --config prod
 # Serial console (on the host)
 screen /dev/cu.usbmodemXXXX 115200
 
+# Core isolation (SW-PORT-003): approved includes + probe that must fail
+scripts/check-core-isolation.sh
+
 # Requirements validation / export
 scripts/container.sh strictdoc export edge_foresight/docs/reqs
 
@@ -108,7 +111,7 @@ docker run --rm -it -p 5111:5111 -v "$PWD":/work -w /work python:3.12-slim \
   sh -c "pip install -q strictdoc && strictdoc server --host 0.0.0.0 --port 5111 docs/reqs"
 ```
 
-Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/build-all.sh`, `scripts/flash.sh`, `scripts/container.sh`. Shared conventions (paths, default application, configurations, build directory layout, colours) live in `scripts/lib/common.sh`: change them there, never in a script. Planned: `test.sh`, `hwtest.sh`, `trace.sh`.
+Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/build-all.sh`, `scripts/flash.sh`, `scripts/container.sh`, `scripts/check-core-isolation.sh` (with `scripts/check_core_includes.py`). Shared conventions (paths, default application, configurations, build directory layout, colours) live in `scripts/lib/common.sh`: change them there, never in a script. Planned: `test.sh`, `hwtest.sh`, `trace.sh`.
 
 ## 6. Architecture rules (must not be broken)
 
@@ -116,8 +119,11 @@ Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/build-all.s
 - **The core never includes a Zephyr header.** It is built as a separate library without the Zephyr include path; a violation must fail the build.
 - **Embedded C++ subset:** no exceptions, no RTTI, no `new`/`delete` or allocating containers, no recursion. Allowed: `constexpr`, templates, `enum class`, `std::array`, `std::span`, `std::optional`, RAII, `static_assert`. Upstream Zephyr contributions are written in C.
 - **No dynamic allocation, no recursion** in the core. Buffers are owned by the caller. Fixed-width types.
-- **Explicit errors:** every port operation returns `ef::Status` (`Ok`, `InvalidArgument`, `Timeout`, `IoError`, `NotSupported`, `IntegrityFailure`), marked `[[nodiscard]]`. No silent failure; each error increments a per-module counter.
-- **Naming:** everything in namespace `ef`; types `PascalCase`, functions and variables `snake_case`, constants `kPascalCase`. No macros except for configuration.
+- **Explicit errors:** every port operation that can fail returns `ef::Status` (`Ok`, `InvalidArgument`, `Timeout`, `IoError`, `NotSupported`, `IntegrityFailure`), marked `[[nodiscard]]`; an operation that cannot fail returns its result directly. No silent failure; each error increments a per-module counter.
+- **Naming:** everything in namespace `ef`; types and enumerators `PascalCase`, functions and variables `snake_case`, private members `snake_case_` (trailing underscore), constants `kPascalCase`. Units in names: `frequency_hz`, `accel_x_mg`. No macros except for configuration.
+- **Headers:** one concept per header, named after its content (no `common.hpp`). Include guards from the path: `PORTS_SENSOR_HPP`. Includes: standard headers first, then project headers.
+- **Port interfaces:** abstract classes with pure virtual functions; copy deleted; protected default constructor and non-virtual destructor (the core never destroys an adapter). Contracts documented with Doxygen: blocking, thread safety, ownership, one `@retval` per status, `@relation` per requirement.
+- **Formatting:** `.clang-format` at the repository root; format on save.
 - **Operating states:** Initializing, Running, Degraded, Fault. The diagnostic interface stays available in every state.
 - **No board-specific `#ifdef` in the core.** Board specifics live in devicetree overlays, Kconfig and adapters.
 - **Two build configurations:** `dev` (shell, logs, debug) and `prod` (hardened). Same compiler options; prod only removes modules. Production is built for the board only.
@@ -214,6 +220,7 @@ The maintainer writes the product code himself (C++ core, ports, adapters, appli
 - **Flag over-engineering** (needless templates, class hierarchies, abstractions without a second user) as firmly as bugs.
 - **Ask questions** before giving answers when the maintainer is stuck: what he tried, what he expects, what he observes.
 - **Allowed without asking:** scripts, CI workflows, tooling, documentation updates, and test data generation — tell what was done.
+- **Split of work on product code:** the maintainer writes the code; after review, Claude may write the documentation, the file header and the layout assertions.
 - At the end of a work session, suggest one or two concepts worth studying next, based on the code written.
 
 ### General rules

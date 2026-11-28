@@ -2,13 +2,22 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.2 — for review |
+| **Status** | Draft v0.3 — for review |
 | **Scope** | Target architecture of the whole system: device, training pipeline and gateway. It describes what the system is made of and how it works, not when each part is delivered: see the [roadmap](../../ROADMAP.md). |
 | **Inputs** | [System requirements](../reqs/system.sdoc) |
 | **Decisions** | [ADRs](adr/) |
 | **Structure** | Goals first, then views from the outside in: context, containers, components, runtime, deployment and data, then concepts that cut across all of them. Views are technology-neutral; the last section maps each element to the technology chosen and to the ADR that justifies it. Diagrams follow the C4 model, which describes a system at increasing levels of zoom: context (the system and its environment), containers (the deployable and executable units), components (the building blocks inside a container). Details of each topic are in the [design notes](notes/). |
 
 ### Revision history <!-- omit from toc -->
+
+**v0.3 — 2026-11-29**
+
+Port contracts aligned with the port headers:
+
+- statuses only for operations that can fail
+- `read(buffer) → count`, `now_us()`, `dropped_count()` on log and transport
+- thread rules of the clock, log and transport stated
+- health record: activity counters and errors per module
 
 **v0.2 — 2026-11-26**
 
@@ -283,21 +292,21 @@ flowchart TB
 
 Rules common to all ports:
 
-- every operation returns a status: OK, invalid argument, timeout, I/O error, not supported, integrity failure
+- every operation that can fail returns a status: OK, invalid argument, timeout, I/O error, not supported, integrity failure; an operation that cannot fail returns its result directly
 - no port allocates memory: buffers belong to the caller
 - operations do not block unless stated otherwise
 - each port is used by a single thread unless stated otherwise
 
 | Port | Role | Operations | Guarantees |
 |---|---|---|---|
-| Sensor | Deliver acceleration samples | `start(config)` · `read(max) → samples` · `stop()` | `read` never blocks; `start` fails if the sensor is absent |
+| Sensor | Deliver acceleration samples | `start(config)` · `read(buffer) → count` · `stop()` | `read` never blocks; `start` fails if the sensor is absent |
 | Inference | Run the model | `load(model)` · `run(features) → score, duration, backend` | `load` rejects a model whose target or input shape does not match |
-| Transport | Send results to the upper layer | `publish(detection)` · `publish(health)` · `connected() → bool` | Never blocks the caller; messages are queued or dropped and counted |
+| Transport | Send results to the upper layer | `publish(detection)` · `publish(health)` · `connected() → bool` · `dropped_count() → count` | Never blocks the caller; messages are queued or dropped and counted; may be called from several threads |
 | Model store | Provide the active model | `active() → model` · `activate(artifact)` | Only a verified, compatible model becomes active; the previous one is kept on failure |
-| Clock | Give the time | `now() → microseconds` | Monotonic |
-| Log | Record events | `log(severity, module, message)` | Never blocks; dropped messages are counted |
+| Clock | Give the time | `now_us() → microseconds` | Monotonic; may be called from any thread |
+| Log | Record events | `log(severity, module, message)` · `dropped_count() → count` | Never blocks; dropped messages are counted; may be called from any thread |
 
-Records exchanged: a **sample** (three-axis acceleration, sequence number), a **detection** (window end time, decision, score, detector type, model version) and a **health** record (state, uptime, counters per module, model version).
+Records exchanged: a **sample** (three-axis acceleration, sequence number), a **detection** (window end time, decision, score, detector type, model version) and a **health** record (state, uptime, activity counters, errors per module, model version).
 
 Inference adapters must give the same decision on frozen reference vectors (SYS-ML-006). Each operation is specified in detail by the software requirements.
 
