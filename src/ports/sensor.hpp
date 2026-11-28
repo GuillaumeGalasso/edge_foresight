@@ -25,7 +25,8 @@ namespace ef
 /// One acceleration sample.
 struct Sample
 {
-    std::uint32_t seq_num;   ///< Incremented by one per sample; wraps around, compare with unsigned subtraction.
+    std::uint32_t seq_num;   ///< Incremented by one per sample; wraps around, compare with unsigned
+                             ///< subtraction.
     std::int16_t accel_x_mg; ///< Acceleration on X axis in milli-g.
     std::int16_t accel_y_mg; ///< Acceleration on Y axis in milli-g.
     std::int16_t accel_z_mg; ///< Acceleration on Z axis in milli-g.
@@ -46,7 +47,7 @@ struct SensorConfig
  */
 class Sensor
 {
-public:
+  public:
     Sensor(const Sensor&) = delete;
     Sensor& operator=(const Sensor&) = delete;
 
@@ -94,7 +95,7 @@ public:
      */
     virtual Status stop() = 0;
 
-protected:
+  protected:
     Sensor() = default;
     ~Sensor() = default;
 };
