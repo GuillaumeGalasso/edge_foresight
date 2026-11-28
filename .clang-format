@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Guillaume Galasso
+# SPDX-License-Identifier: Apache-2.0
+#
+# C++ formatting rules for the application firmware (src/, app/, tests/).
+BasedOnStyle: LLVM
+Standard: c++20
+IndentWidth: 4
+ColumnLimit: 100
+BreakBeforeBraces: Allman          # braces on their own line, as you write today
+NamespaceIndentation: None         # no indentation inside a namespace
+FixNamespaceComments: true         # adds "// namespace ef" automatically
+PointerAlignment: Left             # int* p, not int *p
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+SortIncludes: CaseSensitive

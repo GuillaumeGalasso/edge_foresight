@@ -65,7 +65,10 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Status codes
 STATEMENT: >>>
-Every port operation shall return one of the following statuses: OK, invalid argument, timeout, I/O error, not supported, integrity failure.
+Every port operation that can fail shall return one of the following statuses: OK, invalid argument, timeout, I/O error, not supported, integrity failure. An operation that cannot fail shall return its result directly.
+<<<
+RATIONALE: >>>
+A status is only useful when the caller can react to it. Operations such as reading the clock or the connection state cannot fail; forcing a status on them would make every call heavier without adding any behaviour.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -151,7 +154,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Monotonic time
 STATEMENT: >>>
-`now()` shall return the time since start in microseconds, as an unsigned 64-bit value, and successive calls shall never return a smaller value.
+`now_us()` shall return the time since start in microseconds, as an unsigned 64-bit value, and successive calls shall never return a smaller value.
 <<<
 RELATIONS:
 - TYPE: Parent
