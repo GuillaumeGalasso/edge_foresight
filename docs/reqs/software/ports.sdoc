@@ -154,7 +154,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Monotonic time
 STATEMENT: >>>
-`now_us()` shall return the time since start in microseconds, as an unsigned 64-bit value, and successive calls shall never return a smaller value.
+`now_us()` shall return the time since start as a duration with microsecond resolution, and successive calls shall never return a smaller value.
 <<<
 RELATIONS:
 - TYPE: Parent

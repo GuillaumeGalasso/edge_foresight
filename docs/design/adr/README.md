@@ -13,6 +13,7 @@ One record per significant decision: hard to reverse, with real alternatives. Ea
 | [0005](0005-robotics-integration.md) | Robotics integration | Accepted |
 | [0006](0006-hardware-platforms-and-sensors.md) | Hardware platforms and sensors | Accepted |
 | [0007](0007-core-language.md) | Programming language of the device firmware | Accepted |
+| [0008](0008-port-dispatch.md) | Binding mechanism of the ports | Accepted |
 
 ## Decisions to come
 
