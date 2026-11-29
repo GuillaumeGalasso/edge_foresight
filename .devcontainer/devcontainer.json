@@ -1,16 +1,21 @@
 {
   "name": "EdgeForesight",
-  "build": { "dockerfile": "Dockerfile" },
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
   "workspaceMount": "source=${localWorkspaceFolder}/..,target=/workdir,type=bind",
   "workspaceFolder": "/workdir/edge_foresight",
   "remoteUser": "user",
   "customizations": {
     "vscode": {
-      "extensions": ["ms-vscode.cpptools"],
+      "extensions": [
+        "ms-vscode.cpptools"
+      ],
       "settings": {
         "C_Cpp.default.compileCommands": "/workdir/build/app/dev/native_sim_native_64/compile_commands.json",
         "C_Cpp.default.cppStandard": "c++20",
-        "editor.formatOnSave": true
+        "editor.formatOnSave": true,
+        "terminal.integrated.defaultProfile.linux": "bash"
       }
     }
   }

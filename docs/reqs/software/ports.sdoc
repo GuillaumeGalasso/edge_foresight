@@ -109,7 +109,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Start
 STATEMENT: >>>
-`start(config)` shall configure and start the acquisition, and shall return I/O error if the sensor is absent and invalid argument if the configuration is not supported.
+`start(config)` shall configure and start the acquisition, and shall return I/O error if the sensor is absent, and invalid argument, without changing the acquisition, if the configuration is not supported or the acquisition is already started.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -123,7 +123,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Read
 STATEMENT: >>>
-`read(max)` shall return immediately between zero and `max` samples, each with its three-axis acceleration in milli-g as signed 16-bit values and a sequence number incremented by one per sample, and shall return I/O error if the sensor reports a failure.
+`read(buffer, count)` shall return immediately between zero and the buffer size samples, each with its three-axis acceleration in milli-g as signed 16-bit values and a sequence number incremented by one per sample within one acquisition, from `start()` to `stop()`. It shall return OK with no sample when the acquisition is stopped, and I/O error with no sample if the sensor reports a failure.
 <<<
 RELATIONS:
 - TYPE: Parent

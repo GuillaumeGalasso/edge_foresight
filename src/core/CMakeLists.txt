@@ -15,21 +15,31 @@
 #
 # @relation(SW-PORT-003, scope=file)
 
-# Applies the core build rules to a target.
+# Applies the core build rules to a target. Used by the core, by the isolation
+# probe and by the fakes (tests/fakes), so that all three are built the same way.
 function(ef_core_build_rules target)
+  # The ports, and through them their include directory. PUBLIC: whoever links
+  # the target can also include the ports.
   target_link_libraries(${target} PUBLIC ef_ports)
+
+  # The RTOS compile options, read from zephyr_interface without linking it.
+  # $<FILTER:...,EXCLUDE,autoconf\\.h> drops the option that preloads autoconf.h.
+  # PRIVATE: these options are for compiling this target only, never passed on.
   target_compile_options(${target} PRIVATE
     "$<FILTER:$<TARGET_PROPERTY:zephyr_interface,INTERFACE_COMPILE_OPTIONS>,EXCLUDE,autoconf\\.h>"
   )
 endfunction()
 
+# The core. ports_check.cpp compiles every port header under these rules until
+# real core sources include them.
 add_library(ef_core STATIC
   ports_check.cpp
 )
 ef_core_build_rules(ef_core)
 
 # Negative test: same rules as the core, with a source that includes an RTOS
-# header. Never built by default; scripts/check-core-isolation.sh expects it to fail.
+# header. EXCLUDE_FROM_ALL: never built by a normal build; only
+# scripts/check-core-isolation.sh builds it, and expects it to fail.
 add_library(ef_core_isolation_probe STATIC EXCLUDE_FROM_ALL
   ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/isolation/rtos_header_probe.cpp
 )

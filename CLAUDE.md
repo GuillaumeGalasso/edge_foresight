@@ -42,7 +42,7 @@ src/core/             portable C++20 core — NO Zephyr include allowed
 src/ports/            port interfaces (abstract C++ classes)
 src/targets/          adapters (platform code only)
 models/               training pipeline, evaluation, model artifacts
-tests/                unit, integration and board test scenarios — see notes/testing.md
+tests/                test support (fakes/, contract/) and test applications (unit/, integration/, board/) — see notes/testing.md
 scripts/              build and test scripts, called by CI and locally
 west.yml              pinned Zephyr and modules
 .devcontainer/        development container definition
@@ -93,6 +93,11 @@ scripts/build-all.sh                                                # the whole 
 scripts/container.sh build/app/dev/native_sim_native_64/zephyr/zephyr.exe
 scripts/container.sh west twister -p native_sim/native/64 -T edge_foresight/tests
 
+# Simulation tests (Twister, with ASan and UBSan); JUnit report in build/twister/
+scripts/test.sh                                                     # all tests
+scripts/test.sh --tag unit                                          # one kind of test
+scripts/test.sh --no-sanitizers -- -s edgeforesight.unit.fakes      # one test application
+
 # Flash (on the host, with LinkServer) and print the SHA-256 of the flashed binary
 scripts/flash.sh frdm_mcxn947/mcxn947/cpu0                          # dev
 scripts/flash.sh frdm_mcxn947/mcxn947/cpu0 --config prod
@@ -111,7 +116,7 @@ docker run --rm -it -p 5111:5111 -v "$PWD":/work -w /work python:3.12-slim \
   sh -c "pip install -q strictdoc && strictdoc server --host 0.0.0.0 --port 5111 docs/reqs"
 ```
 
-Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/build-all.sh`, `scripts/flash.sh`, `scripts/container.sh`, `scripts/check-core-isolation.sh` (with `scripts/check_core_includes.py`). Shared conventions (paths, default application, configurations, build directory layout, colours) live in `scripts/lib/common.sh`: change them there, never in a script. Planned: `test.sh`, `hwtest.sh`, `trace.sh`.
+Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/build-all.sh`, `scripts/flash.sh`, `scripts/container.sh`, `scripts/test.sh`, `scripts/check-core-isolation.sh` (with `scripts/check_core_includes.py`). Shared conventions (paths, default application, configurations, build directory layout, colours) live in `scripts/lib/common.sh`: change them there, never in a script. Planned: `hwtest.sh`, `trace.sh`.
 
 ## 6. Architecture rules (must not be broken)
 
@@ -120,7 +125,7 @@ Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/build-all.s
 - **Embedded C++ subset:** no exceptions, no RTTI, no `new`/`delete` or allocating containers, no recursion. Allowed: `constexpr`, templates, `enum class`, `std::array`, `std::span`, `std::optional`, RAII, `static_assert`. Upstream Zephyr contributions are written in C.
 - **No dynamic allocation, no recursion** in the core. Buffers are owned by the caller. Fixed-width types.
 - **Explicit errors:** every port operation that can fail returns `ef::Status` (`Ok`, `InvalidArgument`, `Timeout`, `IoError`, `NotSupported`, `IntegrityFailure`), marked `[[nodiscard]]`; an operation that cannot fail returns its result directly. No silent failure; each error increments a per-module counter.
-- **Naming:** everything in namespace `ef`; types and enumerators `PascalCase`, functions and variables `snake_case`, private members `snake_case_` (trailing underscore), constants `kPascalCase`. Units in names, always, even when the type carries the unit: `frequency_hz`, `accel_x_mg`, `now_us()`. Time in interfaces uses `std::chrono` duration types; never the `std::chrono` clocks, the clock port is the only time source. Integer fields of published records stay fixed-width integers (`window_end_us`). No macros except for configuration.
+- **Naming:** everything in namespace `ef`, test support (fakes, contract suites) in `ef::test`; types and enumerators `PascalCase`, functions and variables `snake_case`, private members `snake_case_` (trailing underscore), constants `kPascalCase`. Units in names, always, even when the type carries the unit: `frequency_hz`, `accel_x_mg`, `now_us()`. Time in interfaces uses `std::chrono` duration types; never the `std::chrono` clocks, the clock port is the only time source. Integer fields of published records stay fixed-width integers (`window_end_us`). No macros except for configuration.
 - **Headers:** one concept per header, named after its content (no `common.hpp`). Include guards from the path: `PORTS_SENSOR_HPP`. Includes: standard headers first, then project headers.
 - **Port interfaces:** abstract classes with pure virtual functions; copy deleted; protected default constructor and non-virtual destructor (the core never destroys an adapter). Contracts documented with Doxygen: blocking, thread safety, ownership, one `@retval` per status, `@relation` per requirement.
 - **Formatting:** `.clang-format` at the repository root; format on save.
@@ -213,7 +218,7 @@ What must not be done in this ticket.
 
 ### Learning mode (default)
 
-The maintainer writes the product code himself (C++ core, ports, adapters, application, tests) to learn modern C++ and embedded Zephyr. Claude is a learning partner, not the author:
+The maintainer writes the product code himself (C++ core, ports, adapters, application) to learn modern C++ and embedded Zephyr, and defines the test strategy. Claude is a learning partner, not the author:
 
 - **Do not write product code** unless the maintainer explicitly asks for it in the current request. Explain, give hints, point to documentation, or show a minimal example on a different, unrelated case.
 - **Review** the maintainer's code like a senior reviewer: correctness, real-time behaviour, the embedded C++ subset, idiomatic modern C++. Explain *why* for each remark and rank remarks by importance.
@@ -221,6 +226,7 @@ The maintainer writes the product code himself (C++ core, ports, adapters, appli
 - **Ask questions** before giving answers when the maintainer is stuck: what he tried, what he expects, what he observes.
 - **Allowed without asking:** scripts, CI workflows, tooling, documentation updates, and test data generation — tell what was done.
 - **Split of work on product code:** the maintainer writes the code; after review, Claude may write the documentation, the file header and the layout assertions.
+- **Split of work on tests:** the maintainer states what each module's tests must verify (scenarios, failure cases, requirements covered); Claude writes the test code (fakes, contract suites, test applications, their CMake files and test scripts), kept simple enough for the maintainer to review and explain every line.
 - At the end of a work session, suggest one or two concepts worth studying next, based on the code written.
 
 ### General rules
@@ -241,6 +247,7 @@ The maintainer writes the product code himself (C++ core, ports, adapters, appli
 ## 15. Known pitfalls
 
 - Git in the container refuses the mounted workspace ("dubious ownership"): the image declares `safe.directory '*'`.
+- CMake checks the sources of every target, even `EXCLUDE_FROM_ALL` ones: deleting `tests/isolation/` breaks every build that adds `src/`. After copying files over the repository, check `git status` for deleted files.
 - The SDK of the image must match `zephyr/SDK_VERSION`: `scripts/setup.sh` checks it and stops on mismatch. Update `.devcontainer/Dockerfile` and `west.yml` together.
 - The FRDM-MCXN947 build produces no `.hex`: flash `zephyr.elf`. The SHA-256 is computed on `zephyr.bin`.
 - The boot banner prints once: open the serial console first, then press RESET (not ISP).
