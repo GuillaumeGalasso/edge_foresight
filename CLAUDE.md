@@ -125,9 +125,9 @@ Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/build-all.s
 - **Embedded C++ subset:** no exceptions, no RTTI, no `new`/`delete` or allocating containers, no recursion. Allowed: `constexpr`, templates, `enum class`, `std::array`, `std::span`, `std::optional`, RAII, `static_assert`. Upstream Zephyr contributions are written in C.
 - **No dynamic allocation, no recursion** in the core. Buffers are owned by the caller. Fixed-width types.
 - **Explicit errors:** every port operation that can fail returns `ef::Status` (`Ok`, `InvalidArgument`, `Timeout`, `IoError`, `NotSupported`, `IntegrityFailure`), marked `[[nodiscard]]`; an operation that cannot fail returns its result directly. No silent failure; each error increments a per-module counter.
-- **Naming:** everything in namespace `ef`, test support (fakes, contract suites) in `ef::test`; types and enumerators `PascalCase`, functions and variables `snake_case`, private members `snake_case_` (trailing underscore), constants `kPascalCase`. Units in names, always, even when the type carries the unit: `frequency_hz`, `accel_x_mg`, `now_us()`. Time in interfaces uses `std::chrono` duration types; never the `std::chrono` clocks, the clock port is the only time source. Integer fields of published records stay fixed-width integers (`window_end_us`). No macros except for configuration.
+- **Naming:** everything in namespace `ef`, adapters in `ef::adapter::<technology>` (for example `ef::adapter::zephyr`), test support (fakes, contract suites) in `ef::test`; types and enumerators `PascalCase`, functions and variables `snake_case`, private members `snake_case_` (trailing underscore), constants `kPascalCase`. Units in names, always, even when the type carries the unit: `frequency_hz`, `accel_x_mg`, `now_us()`. Time in interfaces uses `std::chrono` duration types; never the `std::chrono` clocks, the clock port is the only time source. Integer fields of published records stay fixed-width integers (`window_end_us`). No macros except for configuration.
 - **Headers:** one concept per header, named after its content (no `common.hpp`). Include guards from the path: `PORTS_SENSOR_HPP`. Includes: standard headers first, then project headers.
-- **Port interfaces:** abstract classes with pure virtual functions; copy deleted; protected default constructor and non-virtual destructor (the core never destroys an adapter). Contracts documented with Doxygen: blocking, thread safety, ownership, one `@retval` per status, `@relation` per requirement.
+- **Port interfaces:** abstract classes with pure virtual functions; copy deleted; protected default constructor and non-virtual destructor (the core never destroys an adapter). Contracts documented with Doxygen: blocking, thread safety, ownership, one `@retval` per status, `@relation` per requirement. `[[nodiscard]]` on every query (no side effect), in the port and on every override (the attribute is not inherited); functions returning `Status` get it from the type. File-local helpers go in an anonymous namespace, never file-scope `static`.
 - **Formatting:** `.clang-format` at the repository root; format on save.
 - **Operating states:** Initializing, Running, Degraded, Fault. The diagnostic interface stays available in every state.
 - **No board-specific `#ifdef` in the core.** Board specifics live in devicetree overlays, Kconfig and adapters.
@@ -227,6 +227,7 @@ The maintainer writes the product code himself (C++ core, ports, adapters, appli
 - **Ask questions** before giving answers when the maintainer is stuck: what he tried, what he expects, what he observes.
 - **Allowed without asking:** scripts, CI workflows, tooling, documentation updates, and test data generation — tell what was done.
 - **Split of work on product code:** the maintainer writes the code; after review, Claude may write the documentation, the file header and the layout assertions.
+- **Split of work on build files:** Claude writes the CMake files (libraries, test applications) and the maintainer reviews them.
 - **Split of work on tests:** the maintainer states what each module's tests must verify (scenarios, failure cases, requirements covered); Claude writes the test code (fakes, contract suites, test applications, their CMake files and test scripts), kept simple enough for the maintainer to review and explain every line.
 - At the end of a work session, suggest one or two concepts worth studying next, based on the code written.
 
@@ -247,6 +248,9 @@ The maintainer writes the product code himself (C++ core, ports, adapters, appli
 
 ## 15. Known pitfalls
 
+- A library that links `zephyr_interface` (the adapters) needs `add_dependencies(<lib> zephyr_generated_headers)`, or the RTOS headers fail on missing generated files (`heap_constants.h`).
+- On `native_sim` the default logging mode is immediate (blocking, never dropping): set `CONFIG_LOG_MODE_DEFERRED=y` so the simulator behaves like the board.
+- Never pass a `std::string_view` to a `%s` format: format it with `%.*s` and its length into a bounded buffer first (`std::snprintf`).
 - Git in the container refuses the mounted workspace ("dubious ownership"): the image declares `safe.directory '*'`.
 - CMake checks the sources of every target, even `EXCLUDE_FROM_ALL` ones: deleting `tests/isolation/` breaks every build that adds `src/`. After copying files over the repository, check `git status` for deleted files.
 - The SDK of the image must match `zephyr/SDK_VERSION`: `scripts/setup.sh` checks it and stops on mismatch. Update `.devcontainer/Dockerfile` and `west.yml` together.

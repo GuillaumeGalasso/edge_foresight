@@ -13,3 +13,4 @@ PointerAlignment: Left             # int* p, not int *p
 AllowShortFunctionsOnASingleLine: Empty
 AllowShortIfStatementsOnASingleLine: Never
 SortIncludes: CaseSensitive
+IndentCaseLabels: true
