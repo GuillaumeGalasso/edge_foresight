@@ -40,7 +40,7 @@ boards/shields/       custom shields (Accel 14) until upstreamed
 zephyr/module.yml     makes the repository a Zephyr module
 src/core/             portable C++20 core — NO Zephyr include allowed
 src/ports/            port interfaces (abstract C++ classes)
-src/targets/          adapters (platform code only)
+src/adapters/         adapters: implementations of the ports, grouped by technology (zephyr/, replay/…); no board-specific code
 models/               training pipeline, evaluation, model artifacts
 tests/                test support (fakes/, contract/) and test applications (unit/, integration/, board/) — see notes/testing.md
 scripts/              build and test scripts, called by CI and locally
@@ -137,6 +137,7 @@ Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/build-all.s
 
 ## 7. Requirements rules (StrictDoc)
 
+- Requirements state the behaviour and the data exchanged, never function names, parameters or types. The interface specification is the port header and its Doxygen, linked to the requirement by `@relation`. A design change (a renamed function, a new parameter type) must not change a requirement; if it does, the requirement was describing the design.
 - File: `docs/reqs/system.sdoc` (system level, `SYS-*`). Software requirements go in `docs/reqs/software/*.sdoc` (`SW-<COMPONENT>-NNN`), each with a `Parent` relation to a `SYS-*` requirement.
 - Families: `FUNC`, `PERF`, `ML`, `SEC`, `OPS`, `CON`. Numbering by ranges (001, 010, 020…) to allow insertion. **Keep requirements sorted by UID inside each section.**
 - Fields: `UID`, `STATUS` (Draft → Planned → Implemented → Verified), `VERIFICATION` (Test, Analysis, Inspection, Demonstration), `TITLE`, `STATEMENT`, optional `RATIONALE`, `COMMENT`. **No milestone field.**

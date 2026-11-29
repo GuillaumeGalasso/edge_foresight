@@ -1,6 +1,6 @@
 [DOCUMENT]
 TITLE: EdgeForesight — Software Requirements: Simulation and Development Adapters
-VERSION: 0.1 (draft for review)
+VERSION: 0.2 (draft for review)
 
 [GRAMMAR]
 ELEMENTS:
@@ -130,7 +130,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: System uptime clock
 STATEMENT: >>>
-The clock adapter shall implement the clock port on the system uptime of the real-time operating system.
+The clock adapter shall implement the clock port with the time since start provided by the real-time operating system, at microsecond resolution.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -142,7 +142,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: RTOS logging
 STATEMENT: >>>
-The log adapter shall implement the log port on the logging service of the real-time operating system, with one log module per core component.
+The log adapter shall implement the log port on the logging service of the real-time operating system, each message carrying its severity and its originating core module. It shall count the messages dropped by the logging service.
 <<<
 RELATIONS:
 - TYPE: Parent

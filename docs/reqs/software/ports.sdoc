@@ -1,6 +1,6 @@
 [DOCUMENT]
 TITLE: EdgeForesight — Software Requirements: Port Contracts
-VERSION: 0.1 (draft for review)
+VERSION: 0.2 (draft for review)
 
 [GRAMMAR]
 ELEMENTS:
@@ -53,6 +53,7 @@ STATEMENT: >>>
 
 - Each requirement refines one or more system requirements (relation Parent).
 - Each requirement is verified by the tests that reference its UID.
+- Requirements state the behaviour and the data exchanged, never function names, parameters or types: the port headers and their documentation are the interface specification, and reference these requirements.
 - Conventions, statuses and verification methods are those of the system requirements.
 <<<
 
@@ -109,7 +110,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Start
 STATEMENT: >>>
-`start(config)` shall configure and start the acquisition, and shall return I/O error if the sensor is absent, and invalid argument, without changing the acquisition, if the configuration is not supported or the acquisition is already started.
+Starting the acquisition shall apply the requested configuration. It shall fail with I/O error if the sensor is absent, and with invalid argument, leaving the acquisition unchanged, if the configuration is not supported or the acquisition is already started.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -123,7 +124,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Read
 STATEMENT: >>>
-`read(buffer, count)` shall return immediately between zero and the buffer size samples, each with its three-axis acceleration in milli-g as signed 16-bit values and a sequence number incremented by one per sample within one acquisition, from `start()` to `stop()`. It shall return OK with no sample when the acquisition is stopped, and I/O error with no sample if the sensor reports a failure.
+Reading shall return immediately between zero and the requested maximum number of samples, each with its three-axis acceleration in milli-g as signed 16-bit values and a sequence number incremented by one per sample within one acquisition, from its start to its stop. Reading while the acquisition is stopped shall return no sample, without error. A sensor failure shall be reported as I/O error, with no sample.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -137,7 +138,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Stop
 STATEMENT: >>>
-`stop()` shall stop the acquisition and shall succeed when called on a stopped sensor.
+Stopping the acquisition shall succeed, including when the acquisition is already stopped.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -154,7 +155,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Monotonic time
 STATEMENT: >>>
-`now_us()` shall return the time since start as a duration with microsecond resolution, and successive calls shall never return a smaller value.
+The clock port shall provide the time since start with microsecond resolution; successive readings shall never decrease.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -171,7 +172,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Logging
 STATEMENT: >>>
-`log(severity, module, message)` shall record the message with its severity (error, warning, info or debug) and its module, shall never block, and shall count the messages it drops.
+The log port shall record each message with its severity (error, warning, info or debug) and its originating core module, from a fixed list of core modules. It shall never block, and shall count the messages it drops.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -188,7 +189,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Publication
 STATEMENT: >>>
-`publish(detection)` and `publish(health)` shall send or queue the record in a bounded queue, shall never block the caller, and shall drop the oldest record and count it when the queue is full. Both operations may be called from different threads.
+Publishing a detection record or a health record shall send it or queue it in a bounded queue, shall never block the caller, and shall drop the oldest record and count it when the queue is full. Publication may be requested from several threads.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -204,7 +205,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Connection state
 STATEMENT: >>>
-`connected()` shall report whether the upper application layer is reachable.
+The transport port shall report whether the upper application layer is reachable.
 <<<
 RELATIONS:
 - TYPE: Parent
