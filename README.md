@@ -93,8 +93,8 @@ edge_foresight/
 ├── src/
 │   ├── core/             Portable core (no OS dependency)
 │   ├── ports/            Port interfaces
-│   └── targets/          Board and simulator adapters, configurations
-├── tests/                Unit, integration and board tests
+│   └── adapters/         Implementations of the ports (Zephyr, replay, inference, robotics)
+├── tests/                Fakes, contract suites, unit, integration and board tests
 ├── models/               Training, evaluation, model artifacts
 ├── docs/
 │   ├── reqs/             Requirements (StrictDoc)

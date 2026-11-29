@@ -60,7 +60,7 @@ class Log
      *
      * @return Number of dropped messages.
      */
-    virtual std::uint32_t dropped_count() const = 0;
+    [[nodiscard]] virtual std::uint32_t dropped_count() const = 0;
 
   protected:
     Log() = default;

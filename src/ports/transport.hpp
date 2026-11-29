@@ -70,7 +70,7 @@ class Transport
      *
      * @relation(SW-TRN-002, scope=function)
      */
-    virtual bool connected() const = 0;
+    [[nodiscard]] virtual bool connected() const = 0;
 
     /**
      * @brief Number of records dropped since start.
@@ -81,7 +81,7 @@ class Transport
      *
      * @relation(SW-TRN-001, scope=function)
      */
-    virtual std::uint32_t dropped_count() const = 0;
+    [[nodiscard]] virtual std::uint32_t dropped_count() const = 0;
 
   protected:
     Transport() = default;

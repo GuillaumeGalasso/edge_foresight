@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 Guillaume Galasso
+ * Copyright (c) 2026 Guillaume Galasso
  * SPDX-License-Identifier: Apache-2.0
  */
 

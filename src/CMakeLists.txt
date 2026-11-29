@@ -5,3 +5,4 @@
 
 add_subdirectory(ports)
 add_subdirectory(core)
+add_subdirectory(adapters)

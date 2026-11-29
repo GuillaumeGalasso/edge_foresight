@@ -2,13 +2,22 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.4 — for review |
+| **Status** | Draft v0.5 — for review |
 | **Scope** | Target architecture of the whole system: device, training pipeline and gateway. It describes what the system is made of and how it works, not when each part is delivered: see the [roadmap](../../ROADMAP.md). |
 | **Inputs** | [System requirements](../reqs/system.sdoc) |
 | **Decisions** | [ADRs](adr/) |
 | **Structure** | Goals first, then views from the outside in: context, containers, components, runtime, deployment and data, then concepts that cut across all of them. Views are technology-neutral; the last section maps each element to the technology chosen and to the ADR that justifies it. Diagrams follow the C4 model, which describes a system at increasing levels of zoom: context (the system and its environment), containers (the deployable and executable units), components (the building blocks inside a container). Details of each topic are in the [design notes](notes/). |
 
 ### Revision history <!-- omit from toc -->
+
+**v0.5 — 2026-11-29**
+
+Layers mapped to the source tree and to the usual embedded vocabulary:
+
+- §5.1: where each layer lives in the repository; correspondence with HAL, OSAL and BSP
+- adapters in `src/adapters/`, grouped by technology; board differences in `app/boards/`
+- §9.4: board specifics in devicetree overlays and board configuration files
+- §5.3: behaviour in the software requirements, interface specification in the port headers
 
 **v0.4 — 2026-11-29**
 
@@ -279,6 +288,28 @@ flowchart TB
 
 **Dependency rule.** Dependencies point downwards only. The core uses no RTOS interface; adapters are the only code that depends on both a port and the platform. The core is built as a separate library without access to the RTOS headers, so a violation fails the build (SYS-CON-001).
 
+**Where each layer lives.**
+
+| Layer | Source | Contents |
+|---|---|---|
+| Application | `app/` | `main`, the composition root: creates the adapters and wires them into the core; Kconfig, configurations, board overlays |
+| Portable core | `src/core/` | Business logic; includes only the ports and approved standard headers |
+| Ports | `src/ports/` | Contracts defined by the core, as abstract C++ classes ([ADR-0008](adr/0008-port-dispatch.md)) |
+| Adapters | `src/adapters/` | Implementations of the ports, grouped by technology: `zephyr/` (RTOS API, shared by all boards), `replay/`, inference engines, robotics middleware |
+| RTOS services | Zephyr | Kernel, drivers, logging, shell; board description in the devicetree |
+
+Adapters use the generic RTOS APIs and contain no board-specific code. What differs between boards is described in `app/boards/`: devicetree overlays (which hardware, on which bus) and board configuration files (which drivers and options). The composition root selects an adapter only for ports with several implementations, such as the sensor (replay or hardware).
+
+**Correspondence with the usual embedded vocabulary.**
+
+| EdgeForesight | Usual equivalent | Difference |
+|---|---|---|
+| `src/core/` | Application logic, domain | Built without access to the RTOS |
+| `src/ports/` | Abstraction layer (HAL, OSAL) | Defined top-down by the needs of the core, not bottom-up by the hardware or the RTOS: dependency inversion |
+| `src/adapters/` | HAL and OSAL implementation | Implements a port on one technology; the core never calls it directly |
+| `app/boards/` | Board support package (BSP) | Configuration only (devicetree, Kconfig), no code |
+| Zephyr | RTOS, drivers and native HAL | Used only by `app/` and the adapters |
+
 ### 5.2 Components
 
 | Component | Responsibility | Requirements |
@@ -315,7 +346,7 @@ Rules common to all ports:
 
 Records exchanged: a **sample** (three-axis acceleration, sequence number), a **detection** (window end time, decision, score, detector type, model version) and a **health** record (state, uptime, activity counters, errors per module, model version).
 
-Inference adapters must give the same decision on frozen reference vectors (SYS-ML-006). Each operation is specified in detail by the software requirements.
+Inference adapters must give the same decision on frozen reference vectors (SYS-ML-006). The behaviour of each port is specified by the software requirements; the port headers and their documentation are the interface specification.
 
 ---
 
@@ -467,7 +498,7 @@ Threat model: `docs/security/threat-model.md` (SYS-SEC-001).
 
 - Build-time configuration only; no runtime configuration file.
 - Two configurations per target: development (diagnostics, logs, debug) and production (hardened) (SYS-CON-006).
-- Board specifics live in board configuration files and adapters; the core has no board-specific code.
+- Board specifics live in the devicetree overlays and board configuration files of `app/boards/`; adapters use the generic RTOS APIs, and neither the core nor the adapters contain board-specific code.
 
 ### 9.5 Verification
 

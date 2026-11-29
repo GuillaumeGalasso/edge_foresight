@@ -13,6 +13,7 @@ target_sources(app PRIVATE
   src/test_fake_clock.cpp
   src/test_fake_sensor.cpp
   src/test_sensor_contract.cpp
+  src/test_clock_contract.cpp
 )
 
 # Repository root, from tests/unit/fakes/.
