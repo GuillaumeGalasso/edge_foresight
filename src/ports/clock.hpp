@@ -1,17 +1,17 @@
 /*
- * Copyright (c) 2026 Guillaume Galasso
+ * SPDX-FileCopyrightText: 2026 Guillaume Galasso
  * SPDX-License-Identifier: Apache-2.0
  */
 
 /**
- * @file
+ * @file clock.hpp
  * @brief Clock port: monotonic time since start.
  */
 
 #ifndef PORTS_CLOCK_HPP
 #define PORTS_CLOCK_HPP
 
-#include <cstdint>
+#include <chrono>
 
 namespace ef
 {
@@ -19,8 +19,8 @@ namespace ef
 /**
  * @brief Source of monotonic time.
  *
- * Safe to call from any thread. Never fails, so it returns its value directly.
- * Not copyable.
+ * The only time source of the core: the clocks of the standard library are never used.
+ * Thread-safe: may be called from any thread.
  */
 class Clock
 {
@@ -30,21 +30,21 @@ class Clock
 
     /**
      * @brief Time elapsed since start.
-     *
-     * Returns immediately. Successive calls never return a smaller value.
-     * A 64-bit count of microseconds does not wrap within the life of the device.
-     *
-     * @return Time since start, in microseconds.
-     *
+     * @return Duration in microseconds, never smaller than the value returned by a previous call.
      * @relation(SW-CLK-001, scope=function)
      */
-    virtual std::uint64_t now_us() const = 0;
+    [[nodiscard]] virtual std::chrono::microseconds now_us() const = 0;
 
   protected:
     Clock() = default;
     ~Clock() = default;
 };
 
+// Records store time as std::uint64_t microseconds; the conversion relies on this.
+static_assert(std::numeric_limits<std::chrono::microseconds::rep>::is_signed &&
+                  std::numeric_limits<std::chrono::microseconds::rep>::digits <= 63,
+              "std::chrono::microseconds must fit in a signed 64-bit integer");
+
 } // namespace ef
 
-#endif /* PORTS_CLOCK_HPP */
+#endif // PORTS_CLOCK_HPP
