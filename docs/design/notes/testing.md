@@ -20,6 +20,16 @@ Every requirement whose verification method is *Test* has at least one test that
 
 Each test suite is a small Zephyr test application (ztest), run by Twister, which produces one JUnit report. Tests never sleep: time is advanced by the fake clock.
 
+## Contract tests
+
+Every implementation of a port, fakes included, must be substitutable for any other ([ADR-0008](../adr/0008-port-dispatch.md)). Each port with more than one implementation has one contract test suite:
+
+- written once, against the port interface only (`Sensor&`, never the concrete type);
+- covering the behaviour that every implementation must have, as specified by the port requirements (for the sensor: statuses before `start()` and after `stop()`, `count` never above the buffer size, sequence numbers increasing);
+- run on every implementation: each implementation's test application calls the shared suite with its own instance, then adds its own specific tests.
+
+A new implementation of a port is accepted only when it passes the contract suite of that port.
+
 ## Board test scenarios
 
 Requirements that only the board can verify (real timing, NPU, secure boot) are covered by a few automated scenarios. A host script (Twister pytest harness) drives the device application through the serial console and the diagnostic commands; no physical stimulus is needed. Scenarios are added with the features they verify.
@@ -39,6 +49,7 @@ The recovery scenario needs a fault-injection command in the development configu
 ```
 tests/
 ├── fakes/          fake sensor, fake clock
+├── contract/<port>/ shared contract suite of each port
 ├── unit/<module>/
 ├── integration/
 ├── board/<scenario>/

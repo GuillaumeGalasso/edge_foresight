@@ -2,13 +2,20 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.3 — for review |
+| **Status** | Draft v0.4 — for review |
 | **Scope** | Target architecture of the whole system: device, training pipeline and gateway. It describes what the system is made of and how it works, not when each part is delivered: see the [roadmap](../../ROADMAP.md). |
 | **Inputs** | [System requirements](../reqs/system.sdoc) |
 | **Decisions** | [ADRs](adr/) |
 | **Structure** | Goals first, then views from the outside in: context, containers, components, runtime, deployment and data, then concepts that cut across all of them. Views are technology-neutral; the last section maps each element to the technology chosen and to the ADR that justifies it. Diagrams follow the C4 model, which describes a system at increasing levels of zoom: context (the system and its environment), containers (the deployable and executable units), components (the building blocks inside a container). Details of each topic are in the [design notes](notes/). |
 
 ### Revision history <!-- omit from toc -->
+
+**v0.4 — 2026-11-29**
+
+Port binding decided and clock typed:
+
+- ADR-0008 added to the decisions and to the technology mapping
+- clock contract: `now_us()` returns a `std::chrono` duration in microseconds
 
 **v0.3 — 2026-11-29**
 
@@ -303,7 +310,7 @@ Rules common to all ports:
 | Inference | Run the model | `load(model)` · `run(features) → score, duration, backend` | `load` rejects a model whose target or input shape does not match |
 | Transport | Send results to the upper layer | `publish(detection)` · `publish(health)` · `connected() → bool` · `dropped_count() → count` | Never blocks the caller; messages are queued or dropped and counted; may be called from several threads |
 | Model store | Provide the active model | `active() → model` · `activate(artifact)` | Only a verified, compatible model becomes active; the previous one is kept on failure |
-| Clock | Give the time | `now_us() → microseconds` | Monotonic; may be called from any thread |
+| Clock | Give the time | `now_us() → duration (µs)` | Monotonic; may be called from any thread |
 | Log | Record events | `log(severity, module, message)` · `dropped_count() → count` | Never blocks; dropped messages are counted; may be called from any thread |
 
 Records exchanged: a **sample** (three-axis acceleration, sequence number), a **detection** (window end time, decision, score, detector type, model version) and a **health** record (state, uptime, activity counters, errors per module, model version).
@@ -491,6 +498,7 @@ Every CI step calls a repository script that runs identically on a developer mac
 | [0005](adr/0005-robotics-integration.md) | Results reach ROS 2 through micro-ROS |
 | [0006](adr/0006-hardware-platforms-and-sensors.md) | FRDM-MCXN947, FRDM-IMX93, FXLS8974CF and IIS3DWB |
 | [0007](adr/0007-core-language.md) | Application firmware in C++20, embedded subset; upstream RTOS code in C |
+| [0008](adr/0008-port-dispatch.md) | Ports are abstract interfaces with virtual functions, called once per batch; each implementation passes the contract tests of its port |
 
 Decisions still to come (secure communications, isolation and key storage, gateway operating system) are listed in the [ADR index](adr/README.md).
 
@@ -500,6 +508,7 @@ Decisions still to come (secure communications, isolation and key storage, gatew
 |---|---|---|
 | Real-time operating system | Zephyr RTOS | 0001 |
 | Firmware language | C++20, embedded subset (no exceptions, RTTI or dynamic allocation) | 0007 |
+| Port binding | Abstract interfaces (virtual functions), wired by the composition root | 0008 |
 | Host simulation target | Zephyr `native_sim` | 0001 |
 | Build, dependency and test tooling | west, Twister, ztest, pinned container image | 0001 |
 | Microcontroller with NPU | NXP FRDM-MCXN947 (Cortex-M33, eIQ Neutron NPU) | 0006 |
