@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 Guillaume Galasso
+ * Copyright (c) 2026 Guillaume Galasso
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -12,6 +12,8 @@
 #define PORTS_CLOCK_HPP
 
 #include <chrono>
+#include <cstdint>
+#include <limits>
 
 namespace ef
 {
@@ -42,7 +44,8 @@ class Clock
 
 // Records store time as std::uint64_t microseconds; the conversion relies on this.
 static_assert(std::numeric_limits<std::chrono::microseconds::rep>::is_signed &&
-                  std::numeric_limits<std::chrono::microseconds::rep>::digits <= 63,
+                  std::numeric_limits<std::chrono::microseconds::rep>::digits <=
+                      std::numeric_limits<std::int64_t>::digits,
               "std::chrono::microseconds must fit in a signed 64-bit integer");
 
 } // namespace ef
