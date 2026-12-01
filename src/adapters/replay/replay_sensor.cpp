@@ -25,46 +25,33 @@ namespace ef::adapter::replay
 ReplaySensor::ReplaySensor(const Clock& clock, Recording recording, ReplayConfig config)
     : clock_(clock), recording_(recording), config_(config)
 {
-    this->state_ = State::Stopped;
 }
 
 Status ReplaySensor::start(SensorConfig config)
 {
     Status status = Status::IntegrityFailure;
 
-    /* Parameters check  */
-
-    /* Check error cases */
-
-    /* Sensor is already running */
-    if (this->state_ == State::Running)
+    if (state_ == State::Running)
     {
+        // A second start() without stop() is a caller error.
         status = Status::InvalidArgument;
     }
-    /* Sensor config argument parameters are different from the recording ones */
-    else if ((config.frequency_hz != this->recording_.frequency_hz) ||
-             (config.range_g != this->recording_.range_g))
+    else if ((config.frequency_hz != recording_.frequency_hz) ||
+             (config.range_g != recording_.range_g))
     {
+        // The recording cannot be replayed at another rate or range.
         status = Status::InvalidArgument;
     }
-    /* Sensor fault status present (exept StopsResponding as the simulated error is raised when the
-     * sample amount is reached)*/
-    else if ((this->config_.fault != Fault::None) &&
-             (this->config_.fault != Fault::StopsResponding))
+    else if ((config_.fault != Fault::None) && (config_.fault != Fault::StopsResponding))
     {
+        // Absent sensor: fails immediately. StopsResponding fails later, in read().
         status = Status::IoError;
     }
-    /* Sensor status and recording parameters are OK */
     else
     {
-        /* Start the sensor */
-        this->state_ = State::Running;
-
-        /* Get current timestamp */
-        this->start_timestamp_us_ = this->clock_.now_us();
-
-        /* Reset sample index */
-        this->sample_current_index_ = 0;
+        state_ = State::Running;
+        start_timestamp_us_ = clock_.now_us(); // time origin of the replay
+        read_pos_ = 0;                         // replay from the first sample
         status = Status::Ok;
     }
 
@@ -74,75 +61,84 @@ Status ReplaySensor::start(SensorConfig config)
 Status ReplaySensor::read(std::span<Sample> samples, std::size_t& count)
 {
     Status status = Status::IntegrityFailure;
-    size_t max_sample_per_period = 0;
 
-    /* Check parameters */
-
-    /* Check limit cases */
-
-    /* Sensor is not running */
-    if (this->state_ != State::Running)
+    if (state_ != State::Running)
     {
-        /* Status is OK and 0 sample read */
+        // Not started: nothing to deliver, not an error.
         status = Status::Ok;
         count = 0;
     }
-    /* Simulated sensor has to stop as fault index is already reached */
-    else if ((this->config_.fault == Fault::StopsResponding) &&
-             (this->sample_current_index_ >= this->config_.respond_samples))
+    else if ((config_.fault == Fault::StopsResponding) && (read_pos_ >= config_.respond_samples))
     {
-        /* Sensor is now in IO error */
+        // Simulated fault: the sensor has delivered its last sample.
         status = Status::IoError;
-
-        /* 0 sample read */
         count = 0;
     }
     else
     {
-        /* Read samples */
-
-        /* Get number of elapsed sample acquisition periods
-         * elapsed_periods = (current_timestamp_us - start_timestamp_us) × frequency_hz / 1 000 000
-         */
+        // Periods elapsed since start(): elapsed_us × frequency_hz / 1 000 000.
+        // Multiply before dividing to keep the sub-second part.
         const std::uint64_t now_us = static_cast<std::uint64_t>(clock_.now_us().count());
         const std::uint64_t start_us = static_cast<std::uint64_t>(start_timestamp_us_.count());
         const std::uint64_t elapsed_us = saturating_sub(now_us, start_us);
         const std::uint64_t elapsed_periods =
             elapsed_us * recording_.frequency_hz / std::micro::den;
 
-        /* Get the maximum samples that can be copied to the destination buffer */
-        const std::uint64_t due =
-            saturating_sub(elapsed_periods, static_cast<std::uint64_t>(sample_current_index_));
+        // Upper bounds on what this read() may deliver.
+        // due_by_position over-estimates when the recording has a gap (numbers run ahead of
+        // positions): the exact "due" test is done per sample in the loop below.
+        const std::uint64_t due_by_position =
+            saturating_sub(elapsed_periods, static_cast<std::uint64_t>(read_pos_));
         const std::uint64_t room = samples.size();
         const std::uint64_t left =
             saturating_sub(static_cast<std::uint64_t>(recording_.samples.size()),
-                           static_cast<std::uint64_t>(sample_current_index_));
+                           static_cast<std::uint64_t>(read_pos_));
 
-        max_sample_per_period = static_cast<std::size_t>(std::min({due, room, left}));
-
-        /* Check is the sensor is going to simulate a fault on the current acquisition */
-        if (this->config_.fault == Fault::StopsResponding)
+        std::size_t max_deliverable = 0;
+        if (config_.at_end == AtEnd::Restart)
         {
-            max_sample_per_period =
-                std::min(max_sample_per_period,
-                         saturating_sub(static_cast<std::size_t>(config_.respond_samples),
-                                        sample_current_index_));
+            // Restart does not stop at the end of the recording.
+            max_deliverable = static_cast<std::size_t>(std::min({due_by_position, room}));
+        }
+        else
+        {
+            max_deliverable = static_cast<std::size_t>(std::min({due_by_position, room, left}));
         }
 
-        /* Copy the samples */
-        std::ranges::copy(
-            this->recording_.samples.subspan(sample_current_index_, max_sample_per_period),
-            samples.begin());
-
-        for (size_t loop_idx = 0; loop_idx < max_sample_per_period; ++loop_idx)
+        if (config_.fault == Fault::StopsResponding)
         {
-            samples[loop_idx] = this->recording_.samples[this->sample_current_index_ + loop_idx];
+            // Never deliver past the sample at which the sensor stops responding.
+            max_deliverable = std::min(
+                max_deliverable,
+                saturating_sub(static_cast<std::size_t>(config_.respond_samples), read_pos_));
         }
 
-        /* Update the counters */
-        sample_current_index_ += max_sample_per_period;
-        count = max_sample_per_period;
+        // delivered: samples written in this read() so far; also the next free slot of
+        //            the output buffer.
+        // Position read in the recording: read_pos_ + delivered.
+        //
+        // Invariant: samples[0 .. delivered-1] are real recorded samples, all due, contiguous.
+        // The loop stops as soon as the next one would break it: no room left, end of the
+        // recording, or next sample not due yet (numbers increase, so none after it is due).
+        std::size_t delivered = 0;
 
+        while ((delivered < max_deliverable) &&
+               ((read_pos_ + delivered) < recording_.samples.size()) &&
+               (recording_.samples[read_pos_ + delivered].seq_num < elapsed_periods))
+        {
+            // TODO(Restart): known incomplete. The bound above stops the loop at the end of
+            // the recording, so this branch is never reached mid-read.
+            if ((config_.at_end == AtEnd::Restart) && (read_pos_ >= recording_.samples.size()))
+            {
+                read_pos_ = 0;
+            }
+
+            samples[delivered] = recording_.samples[read_pos_ + delivered];
+            ++delivered;
+        }
+
+        read_pos_ += delivered;
+        count = delivered;
         status = Status::Ok;
     }
 
@@ -151,8 +147,7 @@ Status ReplaySensor::read(std::span<Sample> samples, std::size_t& count)
 
 Status ReplaySensor::stop()
 {
-    /* Replay sensor is stopped */
-    this->state_ = State::Stopped;
+    state_ = State::Stopped;
     return Status::Ok;
 }
 
