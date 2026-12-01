@@ -36,6 +36,17 @@ Status ReplaySensor::start(SensorConfig config)
         // A second start() without stop() is a caller error.
         status = Status::InvalidArgument;
     }
+    else if ((config_.fault == Fault::StopsResponding) && (config_.at_end == AtEnd::Restart))
+    {
+        // Unsupported combination: the fault counts positions in the recording, which
+        // restart from 0 at each loop, so it would no longer count the samples delivered.
+        status = Status::InvalidArgument;
+    }
+    else if (recording_.samples.empty())
+    {
+        // Nothing to replay; Restart would also read before the first sample.
+        status = Status::InvalidArgument;
+    }
     else if ((config.frequency_hz != recording_.frequency_hz) ||
              (config.range_g != recording_.range_g))
     {
@@ -52,6 +63,7 @@ Status ReplaySensor::start(SensorConfig config)
         state_ = State::Running;
         start_timestamp_us_ = clock_.now_us(); // time origin of the replay
         read_pos_ = 0;                         // replay from the first sample
+        seq_offset_ = 0;                       // first loop: no shift of the numbers
         status = Status::Ok;
     }
 
@@ -84,60 +96,68 @@ Status ReplaySensor::read(std::span<Sample> samples, std::size_t& count)
         const std::uint64_t elapsed_periods =
             elapsed_us * recording_.frequency_hz / std::micro::den;
 
-        // Upper bounds on what this read() may deliver.
-        // due_by_position over-estimates when the recording has a gap (numbers run ahead of
-        // positions): the exact "due" test is done per sample in the loop below.
-        const std::uint64_t due_by_position =
-            saturating_sub(elapsed_periods, static_cast<std::uint64_t>(read_pos_));
-        const std::uint64_t room = samples.size();
-        const std::uint64_t left =
-            saturating_sub(static_cast<std::uint64_t>(recording_.samples.size()),
-                           static_cast<std::uint64_t>(read_pos_));
-
-        std::size_t max_deliverable = 0;
-        if (config_.at_end == AtEnd::Restart)
-        {
-            // Restart does not stop at the end of the recording.
-            max_deliverable = static_cast<std::size_t>(std::min({due_by_position, room}));
-        }
-        else
-        {
-            max_deliverable = static_cast<std::size_t>(std::min({due_by_position, room, left}));
-        }
+        // Upper bound on what this read() may deliver: the room in the caller's buffer, and
+        // never past the sample at which the sensor stops responding. Whether a sample is due
+        // and the end of the recording are decided per sample, in the loop.
+        std::size_t max_deliverable = samples.size();
 
         if (config_.fault == Fault::StopsResponding)
         {
-            // Never deliver past the sample at which the sensor stops responding.
             max_deliverable = std::min(
                 max_deliverable,
                 saturating_sub(static_cast<std::size_t>(config_.respond_samples), read_pos_));
         }
 
-        // delivered: samples written in this read() so far; also the next free slot of
-        //            the output buffer.
-        // Position read in the recording: read_pos_ + delivered.
+        // delivered: samples written in this read() so far; also the next free slot of the
+        //            caller's buffer.
+        // read_pos_: position of the next sample in the recording; advances with delivered.
         //
         // Invariant: samples[0 .. delivered-1] are real recorded samples, all due, contiguous.
-        // The loop stops as soon as the next one would break it: no room left, end of the
-        // recording, or next sample not due yet (numbers increase, so none after it is due).
+        // The loop stops as soon as the next one would break it:
+        //   - no room left (loop condition);
+        //   - end of the recording in Stop mode (first break);
+        //   - next sample not due yet (second break): numbers increase, so none after it is.
         std::size_t delivered = 0;
 
-        while ((delivered < max_deliverable) &&
-               ((read_pos_ + delivered) < recording_.samples.size()) &&
-               (recording_.samples[read_pos_ + delivered].seq_num < elapsed_periods))
+        while (delivered < max_deliverable)
         {
-            // TODO(Restart): known incomplete. The bound above stops the loop at the end of
-            // the recording, so this branch is never reached mid-read.
-            if ((config_.at_end == AtEnd::Restart) && (read_pos_ >= recording_.samples.size()))
+            // End of the recording: loop back or stop. After this block, read_pos_ is a valid
+            // position, so the recording can be read without another bound check.
+            if (read_pos_ >= recording_.samples.size())
             {
-                read_pos_ = 0;
+                if (config_.at_end == AtEnd::Restart)
+                {
+                    // Next loop: numbering continues right after the last number delivered.
+                    // The shift is the span of recorded numbers (last − first + 1), not the
+                    // sample count, which is smaller when the recording has gaps.
+                    read_pos_ = 0;
+                    seq_offset_ += (recording_.samples[recording_.samples.size() - 1].seq_num -
+                                    recording_.samples[0].seq_num) +
+                                   1;
+                }
+                else
+                {
+                    break;
+                }
             }
 
-            samples[delivered] = recording_.samples[read_pos_ + delivered];
+            // Number this sample is delivered under: recorded number, shifted by the loops
+            // already played. A sample is due once its period has elapsed.
+            std::uint32_t delivered_seq =
+                recording_.samples[read_pos_].seq_num + seq_offset_ - recording_.samples[0].seq_num;
+            if (delivered_seq >= elapsed_periods)
+            {
+                break;
+            }
+
+            // Copy the whole sample, then replace its number: gaps stay visible to the core
+            // as jumps in seq_num, never as invented samples.
+            samples[delivered] = recording_.samples[read_pos_];
+            samples[delivered].seq_num = delivered_seq;
+            ++read_pos_;
             ++delivered;
         }
 
-        read_pos_ += delivered;
         count = delivered;
         status = Status::Ok;
     }

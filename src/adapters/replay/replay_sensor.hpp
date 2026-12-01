@@ -65,6 +65,8 @@ class ReplaySensor final : public Sensor
     State state_{State::Stopped};
     std::chrono::microseconds start_timestamp_us_{0}; ///< Time origin, set by start().
     std::size_t read_pos_{0}; ///< Position of the next sample to deliver in the recording.
+    std::uint32_t seq_offset_{
+        0}; ///< Added to delivered sequence numbers (grows by one loop each Restart).
 };
 
 } // namespace ef::adapter::replay
