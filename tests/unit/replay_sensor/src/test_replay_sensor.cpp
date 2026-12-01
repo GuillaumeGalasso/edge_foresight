@@ -12,7 +12,8 @@
  * exactly which samples are due: a sample is due once the time of its sequence
  * number has passed, so the samples missing from a recording let their periods
  * pass. Recordings are those of tests/data (1 kHz, 2 g, 2000 samples; "gap"
- * lacks the 10 samples 500 to 509).
+ * lacks the 10 samples 500 to 509), plus a short recording defined here whose
+ * numbering does not start at 0.
  */
 
 #include <array>
@@ -51,6 +52,16 @@ constexpr ReplayConfig kStopAtEnd{
     .at_end = AtEnd::Stop, .fault = Fault::None, .respond_samples = 0};
 constexpr ReplayConfig kRestartAtEnd{
     .at_end = AtEnd::Restart, .fault = Fault::None, .respond_samples = 0};
+
+/// Five samples numbered from 1234, as a capture taken mid-acquisition would be.
+constexpr std::array<Sample, 5> kOffsetSamples{{
+    {.seq_num = 1234, .accel_x_mg = 1, .accel_y_mg = 2, .accel_z_mg = 1000},
+    {.seq_num = 1235, .accel_x_mg = 3, .accel_y_mg = 4, .accel_z_mg = 1001},
+    {.seq_num = 1236, .accel_x_mg = 5, .accel_y_mg = 6, .accel_z_mg = 1002},
+    {.seq_num = 1237, .accel_x_mg = 7, .accel_y_mg = 8, .accel_z_mg = 1003},
+    {.seq_num = 1238, .accel_x_mg = 9, .accel_y_mg = 10, .accel_z_mg = 1004},
+}};
+constexpr Recording kOffset{.samples = kOffsetSamples, .frequency_hz = 1'000, .range_g = 2};
 
 /// Buffer large enough to drain any test in one call.
 std::array<Sample, 4'096> buffer;
@@ -158,6 +169,29 @@ ZTEST(replay_sensor, test_other_range_is_refused)
     zassert_equal(sensor.start({.frequency_hz = 1'000, .range_g = 8}), Status::InvalidArgument);
 }
 
+ZTEST(replay_sensor, test_empty_recording_is_refused)
+{
+    FakeClock clock;
+    ReplaySensor sensor{clock, Recording{.samples = {}, .frequency_hz = 1'000, .range_g = 2},
+                        kRestartAtEnd};
+
+    zassert_equal(sensor.start(kConfig), Status::InvalidArgument);
+
+    zassert_equal(clock.advance(10ms), Status::Ok);
+    zassert_equal(read_all(sensor), 0U, "acquisition started despite the refusal");
+}
+
+ZTEST(replay_sensor, test_stops_responding_fault_with_restart_is_refused)
+{
+    FakeClock clock;
+    ReplaySensor sensor{clock, kNormal,
+                        ReplayConfig{.at_end = AtEnd::Restart,
+                                     .fault = Fault::StopsResponding,
+                                     .respond_samples = 100}};
+
+    zassert_equal(sensor.start(kConfig), Status::InvalidArgument);
+}
+
 /// @relation(SW-RPL-002, scope=function)
 ZTEST(replay_sensor, test_stop_at_end_delivers_each_sample_once)
 {
@@ -240,6 +274,55 @@ ZTEST(replay_sensor, test_restart_keeps_the_recorded_gap_and_continues_across_lo
     zassert_equal(buffer[loop].seq_num - buffer[loop - 1].seq_num, 1U);
     // In the second loop, the recorded gap is still there.
     zassert_equal(buffer[loop + 500].seq_num - buffer[loop + 499].seq_num, 11U);
+}
+
+/// @relation(SW-RPL-002, scope=function)
+ZTEST(replay_sensor, test_restart_second_loop_is_paced_like_the_first)
+{
+    FakeClock clock;
+    ReplaySensor sensor{clock, kNormal, kRestartAtEnd};
+    zassert_equal(sensor.start(kConfig), Status::Ok);
+    zassert_equal(clock.advance(2'000ms), Status::Ok);
+    zassert_equal(read_all(sensor), kNormal.samples.size());
+
+    // The first sample of the second loop is number 2000: due only after 2001 periods.
+    zassert_equal(read_all(sensor), 0U, "second loop delivered ahead of its periods");
+
+    zassert_equal(clock.advance(1ms), Status::Ok);
+    zassert_equal(read_all(sensor), 1U);
+    zassert_equal(buffer[0].seq_num, 2'000U);
+}
+
+/// @relation(SW-RPL-001, scope=function)
+ZTEST(replay_sensor, test_numbering_starts_at_zero_whatever_the_first_recorded_number)
+{
+    FakeClock clock;
+    ReplaySensor sensor{clock, kOffset, kStopAtEnd};
+    zassert_equal(sensor.start(kConfig), Status::Ok);
+
+    // The first recorded sample (number 1234) is due after one period, not 1235.
+    zassert_equal(clock.advance(1ms), Status::Ok);
+    zassert_equal(read_all(sensor), 1U);
+    zassert_equal(buffer[0].seq_num, 0U);
+    zassert_equal(buffer[0].accel_z_mg, kOffsetSamples[0].accel_z_mg);
+}
+
+/// @relation(SW-RPL-002, scope=function)
+ZTEST(replay_sensor, test_restart_numbering_is_relative_to_the_first_recorded_number)
+{
+    FakeClock clock;
+    ReplaySensor sensor{clock, kOffset, kRestartAtEnd};
+    zassert_equal(sensor.start(kConfig), Status::Ok);
+    // One loop of 5 samples, then 2 more from its start.
+    zassert_equal(clock.advance(7ms), Status::Ok);
+
+    const std::size_t count = read_all(sensor);
+
+    zassert_equal(count, 7U);
+    zassert_equal(buffer[0].seq_num, 0U);
+    zassert_equal(buffer[5].accel_z_mg, kOffsetSamples[0].accel_z_mg,
+                  "second loop does not start from the first sample");
+    check_consecutive({buffer.data(), count});
 }
 
 ZTEST(replay_sensor, test_new_acquisition_starts_from_the_first_sample)
