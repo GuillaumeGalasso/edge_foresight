@@ -1,3 +1,13 @@
+/*
+ * Copyright (c) 2026 Guillaume Galasso
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file replay_sensor.cpp
+ * @brief Sensor adapter that replays a recorded dataset, with fault injection.
+ */
+
 #include "adapters/replay/replay_sensor.hpp"
 
 #include <algorithm>
@@ -27,6 +37,8 @@ ReplaySensor::ReplaySensor(const Clock& clock, Recording recording, ReplayConfig
 {
 }
 
+/// @relation(SW-RPL-003, scope=function)
+/// @relation(SW-RPL-004, scope=function)
 Status ReplaySensor::start(SensorConfig config)
 {
     Status status = Status::IntegrityFailure;
@@ -70,6 +82,9 @@ Status ReplaySensor::start(SensorConfig config)
     return status;
 }
 
+/// @relation(SW-RPL-001, scope=function)
+/// @relation(SW-RPL-002, scope=function)
+/// @relation(SW-RPL-003, scope=function)
 Status ReplaySensor::read(std::span<Sample> samples, std::size_t& count)
 {
     Status status = Status::IntegrityFailure;
@@ -141,8 +156,8 @@ Status ReplaySensor::read(std::span<Sample> samples, std::size_t& count)
                 }
             }
 
-            // Number this sample is delivered under: recorded number, shifted by the loops
-            // already played. A sample is due once its period has elapsed.
+            // Number this sample is delivered under: recorded number relative to the first one,
+            // shifted by the loops already played. A sample is due once its period has elapsed.
             std::uint32_t delivered_seq =
                 recording_.samples[read_pos_].seq_num + seq_offset_ - recording_.samples[0].seq_num;
             if (delivered_seq >= elapsed_periods)

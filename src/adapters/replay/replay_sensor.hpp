@@ -1,3 +1,18 @@
+/*
+ * Copyright (c) 2026 Guillaume Galasso
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file replay_sensor.hpp
+ * @brief Sensor adapter that replays a recorded dataset, with fault injection.
+ *
+ * @relation(SW-RPL-001, scope=file)
+ * @relation(SW-RPL-002, scope=file)
+ * @relation(SW-RPL-003, scope=file)
+ * @relation(SW-RPL-004, scope=file)
+ */
+
 #ifndef ADAPTERS_REPLAY_REPLAY_SENSOR_HPP
 #define ADAPTERS_REPLAY_REPLAY_SENSOR_HPP
 
@@ -37,14 +52,29 @@ struct ReplayConfig
 };
 
 /**
- * @brief Sensor adapter that replays a recording at its recorded rate.
+ * @brief Sensor port implemented by replaying a recording at its recorded rate.
  *
- * A sample is delivered once its period has elapsed since start(), measured on the injected
- * clock; gaps in the recording are kept and let their periods pass.
+ * Pacing: a sample is due once its period has elapsed since start(), measured on
+ * the injected clock. Its delivered sequence number is its recorded number minus
+ * the first recorded number, plus one recording span per completed loop: the
+ * numbering starts at 0 at each start(), and samples missing from the recording
+ * are not replaced, so their periods pass and the core sees a jump in the numbers.
+ *
+ * Refused configurations (start() returns InvalidArgument): an empty recording,
+ * a rate or range other than the recording's, and the StopsResponding fault
+ * combined with Restart.
+ *
+ * Not thread-safe, like the port. The clock and the recording data must outlive
+ * the replay.
  */
 class ReplaySensor final : public Sensor
 {
   public:
+    /**
+     * @param[in] clock     Time source for pacing; kept by reference.
+     * @param[in] recording Samples to replay; the data is not copied.
+     * @param[in] config    End-of-recording behaviour and injected fault.
+     */
     ReplaySensor(const Clock& clock, Recording recording, ReplayConfig config);
 
     Status start(SensorConfig config) override;
@@ -59,14 +89,13 @@ class ReplaySensor final : public Sensor
         Running
     };
 
-    const Clock& clock_;  ///< Time source for pacing; must outlive the replay.
-    Recording recording_; ///< Samples to replay; the data must outlive the replay.
-    ReplayConfig config_; ///< End-of-recording behaviour and injected fault.
-    State state_{State::Stopped};
+    const Clock& clock_;                              ///< Time source for pacing.
+    Recording recording_;                             ///< Samples to replay.
+    ReplayConfig config_;                             ///< End behaviour and injected fault.
+    State state_{State::Stopped};                     ///< Acquisition state.
     std::chrono::microseconds start_timestamp_us_{0}; ///< Time origin, set by start().
-    std::size_t read_pos_{0}; ///< Position of the next sample to deliver in the recording.
-    std::uint32_t seq_offset_{
-        0}; ///< Added to delivered sequence numbers (grows by one loop each Restart).
+    std::size_t read_pos_{0};     ///< Position of the next sample to deliver in the recording.
+    std::uint32_t seq_offset_{0}; ///< Added to delivered numbers; one recording span per loop.
 };
 
 } // namespace ef::adapter::replay

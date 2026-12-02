@@ -1,6 +1,6 @@
 [DOCUMENT]
 TITLE: EdgeForesight — Software Requirements: Simulation and Development Adapters
-VERSION: 0.2 (draft for review)
+VERSION: 0.3 (draft for review)
 
 [GRAMMAR]
 ELEMENTS:
@@ -68,6 +68,8 @@ The replay sensor adapter shall deliver the samples of a recorded dataset file a
 <<<
 COMMENT: >>>
 The dataset file format is defined in the ML pipeline design note: the same files are used for replay and for training.
+
+Samples missing from the dataset are not replaced: their periods pass without delivery, and the loss shows as a jump in the sequence numbers. The sequence numbers start at zero at each start of acquisition.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -80,6 +82,9 @@ VERIFICATION: Test
 TITLE: End of dataset
 STATEMENT: >>>
 At the end of the dataset, the replay sensor adapter shall either restart from the beginning or stop delivering samples, as configured.
+<<<
+COMMENT: >>>
+On restart, the sequence numbers continue from the last delivered one, so the core sees one uninterrupted acquisition.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -96,6 +101,21 @@ The replay sensor adapter shall support two injected faults, selectable by confi
 RELATIONS:
 - TYPE: Parent
   VALUE: SYS-FUNC-006
+
+[REQUIREMENT]
+UID: SW-RPL-004
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Configuration check
+STATEMENT: >>>
+The replay sensor adapter shall refuse to start an acquisition when the dataset is empty, when the requested output data rate or measurement range differs from those of the dataset, or when the fault "stops responding" is combined with restart at the end of the dataset.
+<<<
+RATIONALE: >>>
+A configuration the replay cannot reproduce faithfully must fail visibly rather than deliver misleading data.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-001
 
 [[/SECTION]]
 

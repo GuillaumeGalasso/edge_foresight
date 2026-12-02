@@ -5,8 +5,8 @@
 
 /**
  * @file test_replay_sensor.cpp
- * @brief Unit tests of the replay sensor adapter: data rate, configuration,
- *        end of dataset and injected faults.
+ * @brief Unit tests of the replay sensor adapter: data rate, numbering,
+ *        configuration check, end of dataset and injected faults.
  *
  * The replay is paced by a fake clock: each test advances the time and checks
  * exactly which samples are due: a sample is due once the time of its sequence
@@ -143,6 +143,7 @@ ZTEST(replay_sensor, test_due_samples_beyond_the_buffer_come_on_the_next_reads)
     zassert_equal(count, 2U);
 }
 
+/// @relation(SW-RPL-004, scope=function)
 ZTEST(replay_sensor, test_recording_rate_and_range_are_accepted)
 {
     FakeClock clock;
@@ -151,6 +152,7 @@ ZTEST(replay_sensor, test_recording_rate_and_range_are_accepted)
     zassert_equal(sensor.start(kConfig), Status::Ok);
 }
 
+/// @relation(SW-RPL-004, scope=function)
 ZTEST(replay_sensor, test_other_rate_is_refused)
 {
     FakeClock clock;
@@ -161,6 +163,7 @@ ZTEST(replay_sensor, test_other_rate_is_refused)
     zassert_equal(read_all(sensor), 0U, "acquisition started despite the refusal");
 }
 
+/// @relation(SW-RPL-004, scope=function)
 ZTEST(replay_sensor, test_other_range_is_refused)
 {
     FakeClock clock;
@@ -169,6 +172,7 @@ ZTEST(replay_sensor, test_other_range_is_refused)
     zassert_equal(sensor.start({.frequency_hz = 1'000, .range_g = 8}), Status::InvalidArgument);
 }
 
+/// @relation(SW-RPL-004, scope=function)
 ZTEST(replay_sensor, test_empty_recording_is_refused)
 {
     FakeClock clock;
@@ -181,6 +185,7 @@ ZTEST(replay_sensor, test_empty_recording_is_refused)
     zassert_equal(read_all(sensor), 0U, "acquisition started despite the refusal");
 }
 
+/// @relation(SW-RPL-004, scope=function)
 ZTEST(replay_sensor, test_stops_responding_fault_with_restart_is_refused)
 {
     FakeClock clock;
