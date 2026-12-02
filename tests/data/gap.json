@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "sensor": "synthetic",
+  "serial_number": "none",
+  "output_data_rate_hz": 1000,
+  "range_g": 2,
+  "date": "2026-11-29",
+  "mounting": "none (generated)",
+  "operating_conditions": {
+    "speed_rpm": 0,
+    "load": "none"
+  },
+  "label": "normal",
+  "anomaly_type": null
+}

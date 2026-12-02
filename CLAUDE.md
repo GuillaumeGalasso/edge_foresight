@@ -116,7 +116,7 @@ docker run --rm -it -p 5111:5111 -v "$PWD":/work -w /work python:3.12-slim \
   sh -c "pip install -q strictdoc && strictdoc server --host 0.0.0.0 --port 5111 docs/reqs"
 ```
 
-Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/build-all.sh`, `scripts/flash.sh`, `scripts/container.sh`, `scripts/test.sh`, `scripts/check-core-isolation.sh` (with `scripts/check_core_includes.py`). Shared conventions (paths, default application, configurations, build directory layout, colours) live in `scripts/lib/common.sh`: change them there, never in a script. Planned: `hwtest.sh`, `trace.sh`.
+Repository scripts: `scripts/setup.sh`, `scripts/build.sh`, `scripts/build-all.sh`, `scripts/flash.sh`, `scripts/container.sh`, `scripts/test.sh`, `scripts/check-core-isolation.sh` (with `scripts/check_core_includes.py`), `scripts/recording_to_cpp.py` (a recording, CSV + JSON, into a C++ header for the replay adapter; called by the CMake function `ef_add_recording()`), `scripts/generate_reference_recordings.py` (the synthetic recordings of `tests/data/`). Shared conventions (paths, default application, configurations, build directory layout, colours) live in `scripts/lib/common.sh`: change them there, never in a script. Planned: `hwtest.sh`, `trace.sh`.
 
 ## 6. Architecture rules (must not be broken)
 
@@ -230,6 +230,14 @@ The maintainer writes the product code himself (C++ core, ports, adapters, appli
 - **Split of work on build files:** Claude writes the CMake files (libraries, test applications) and the maintainer reviews them.
 - **Split of work on tests:** the maintainer states what each module's tests must verify (scenarios, failure cases, requirements covered); Claude writes the test code (fakes, contract suites, test applications, their CMake files and test scripts), kept simple enough for the maintainer to review and explain every line.
 - At the end of a work session, suggest one or two concepts worth studying next, based on the code written.
+
+### Ticket workflow
+
+1. At the start of a ticket, the maintainer sends an archive of the repository (`git archive -o edge_foresight.zip HEAD`), so Claude works on the real state of the repository.
+2. Claude sends one zip with every file of the ticket except the product code (application, core, ports, adapters): tests, CMake files, scripts, test data, documentation that does not depend on the implementation. The zip also holds `TICKET.md` (not committed): the interface the product code must implement (names and signatures, so the tests compile), the decisions taken and what the tests check.
+3. The maintainer applies the zip with `unzip -o` and checks `git status` (no deleted file), then writes the product code until `scripts/test.sh` is green. The build fails until then: the tests reference code that does not exist yet.
+4. Claude reviews the code (problems only, the maintainer fixes), then returns the files with headers, Doxygen, `@relation` markers and formatting.
+5. One commit when everything is green, then the pull request.
 
 ### General rules
 

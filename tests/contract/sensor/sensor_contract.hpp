@@ -13,9 +13,13 @@
  *
  * - the acquisition is stopped;
  * - start() with the given configuration succeeds;
- * - after start(), at least kMinSamples samples can be read at once.
+ * - after start() then a call to @p ready, at least kMinSamples samples can be
+ *   read at once.
  *
- * Each check stops the acquisition before returning.
+ * @p ready lets an implementation make samples available after start(): a
+ * paced implementation advances its fake clock; one whose samples are ready at
+ * once passes nothing (NoPreparation). Each check stops the acquisition before
+ * returning.
  */
 
 #ifndef CONTRACT_SENSOR_SENSOR_CONTRACT_HPP
@@ -37,12 +41,20 @@ namespace ef::test::sensor_contract
 /// Samples an implementation must have ready after start() for these checks.
 inline constexpr std::size_t kMinSamples = 4;
 
+/// Default preparation: samples are ready as soon as the acquisition starts.
+struct NoPreparation
+{
+    void operator()() const {}
+};
+
 /**
  * @brief start() with a supported configuration succeeds.
  * @relation(SW-SNS-001, scope=function)
  */
-inline void check_start_with_supported_config(Sensor& sensor, SensorConfig config)
+template <typename Ready = NoPreparation>
+void check_start_with_supported_config(Sensor& sensor, SensorConfig config, Ready ready = Ready{})
 {
+    static_cast<void>(ready);
     zassert_equal(sensor.start(config), Status::Ok);
     zassert_equal(sensor.stop(), Status::Ok);
 }
@@ -51,9 +63,11 @@ inline void check_start_with_supported_config(Sensor& sensor, SensorConfig confi
  * @brief start() on a started acquisition is refused and leaves it running.
  * @relation(SW-SNS-001, scope=function)
  */
-inline void check_start_when_started_is_refused(Sensor& sensor, SensorConfig config)
+template <typename Ready = NoPreparation>
+void check_start_when_started_is_refused(Sensor& sensor, SensorConfig config, Ready ready = Ready{})
 {
     zassert_equal(sensor.start(config), Status::Ok);
+    ready();
 
     zassert_equal(sensor.start(config), Status::InvalidArgument);
 
@@ -69,8 +83,11 @@ inline void check_start_when_started_is_refused(Sensor& sensor, SensorConfig con
  *        before the first start() and after stop().
  * @relation(SW-SNS-002, scope=function)
  */
-inline void check_read_when_stopped_returns_no_sample(Sensor& sensor, SensorConfig config)
+template <typename Ready = NoPreparation>
+void check_read_when_stopped_returns_no_sample(Sensor& sensor, SensorConfig config,
+                                               Ready ready = Ready{})
 {
+    static_cast<void>(ready);
     std::array<Sample, kMinSamples> buffer{};
     std::size_t count = 1;
 
@@ -90,9 +107,11 @@ inline void check_read_when_stopped_returns_no_sample(Sensor& sensor, SensorConf
  *        for an empty buffer.
  * @relation(SW-SNS-002, scope=function)
  */
-inline void check_count_never_exceeds_buffer(Sensor& sensor, SensorConfig config)
+template <typename Ready = NoPreparation>
+void check_count_never_exceeds_buffer(Sensor& sensor, SensorConfig config, Ready ready = Ready{})
 {
     zassert_equal(sensor.start(config), Status::Ok);
+    ready();
 
     std::size_t count = 1;
     zassert_equal(sensor.read(std::span<Sample>{}, count), Status::Ok);
@@ -109,9 +128,12 @@ inline void check_count_never_exceeds_buffer(Sensor& sensor, SensorConfig config
  * @brief Sequence numbers increase by one per sample, across read() calls.
  * @relation(SW-SNS-002, scope=function)
  */
-inline void check_sequence_numbers_are_consecutive(Sensor& sensor, SensorConfig config)
+template <typename Ready = NoPreparation>
+void check_sequence_numbers_are_consecutive(Sensor& sensor, SensorConfig config,
+                                            Ready ready = Ready{})
 {
     zassert_equal(sensor.start(config), Status::Ok);
+    ready();
 
     std::array<Sample, kMinSamples> received{};
     std::size_t total = 0;
@@ -137,8 +159,10 @@ inline void check_sequence_numbers_are_consecutive(Sensor& sensor, SensorConfig 
  * @brief stop() succeeds on a started and on a stopped acquisition.
  * @relation(SW-SNS-003, scope=function)
  */
-inline void check_stop_twice_succeeds(Sensor& sensor, SensorConfig config)
+template <typename Ready = NoPreparation>
+void check_stop_twice_succeeds(Sensor& sensor, SensorConfig config, Ready ready = Ready{})
 {
+    static_cast<void>(ready);
     zassert_equal(sensor.stop(), Status::Ok);
     zassert_equal(sensor.start(config), Status::Ok);
     zassert_equal(sensor.stop(), Status::Ok);

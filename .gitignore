@@ -1,6 +1,7 @@
 # temporary folders
 private/
 output/
+TICKET.md
 
 # Zephyr / west builds
 build/

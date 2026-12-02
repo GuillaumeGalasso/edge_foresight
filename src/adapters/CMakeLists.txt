@@ -5,3 +5,6 @@
 
 # Adapters on the Zephyr API (ef_adapters_zephyr)
 add_subdirectory(zephyr)
+
+# Replay of recorded datasets (ef_adapters_replay, ef_add_recording())
+add_subdirectory(replay)
