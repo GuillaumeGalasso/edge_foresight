@@ -1,6 +1,6 @@
 [DOCUMENT]
 TITLE: EdgeForesight — Software Requirements: Portable Core
-VERSION: 0.1 (draft for review)
+VERSION: 0.2 (draft for review)
 
 [GRAMMAR]
 ELEMENTS:
@@ -252,6 +252,9 @@ TITLE: Buffer overflow
 STATEMENT: >>>
 When the ring buffer is full, the acquisition component shall discard the incoming samples, count them as lost, and never block.
 <<<
+COMMENT: >>>
+Samples discarded on overflow are counted apart from the gaps in the sequence numbers: an overflow points at the device (buffer too small or processing too slow), a gap at the sensor or its link. The sequence check also runs on discarded samples, so that a sample is never counted twice. The highest fill level of the ring buffer is kept, to size it from field data before any loss.
+<<<
 RELATIONS:
 - TYPE: Parent
   VALUE: SYS-PERF-001
@@ -262,11 +265,59 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Windowing
 STATEMENT: >>>
-The acquisition component shall group the samples into windows of configurable length and overlap [TBD-01], and shall signal the processing thread when a window is complete.
+The acquisition component shall group the samples into windows of configurable length and overlap, and shall indicate when a complete window is available.
+<<<
+COMMENT: >>>
+Default: windows of 1024 samples with an overlap of 512 (one window every 0.5 s at 1 kHz), lengths up to 2048. A window that contains lost samples is delivered with their number. Waking the processing thread is done by the thread code, outside the acquisition component.
 <<<
 RELATIONS:
 - TYPE: Parent
   VALUE: SYS-FUNC-003
+
+[REQUIREMENT]
+UID: SW-ACQ-005
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Window step change at run time
+STATEMENT: >>>
+The acquisition component shall accept a change of the window step during acquisition, apply it from the window following the current one, and reject an invalid step without changing the current one.
+<<<
+RATIONALE: >>>
+Spacing the windows when the machine is healthy saves energy; a step larger than the window length skips samples, which are not counted as lost.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-003
+
+[REQUIREMENT]
+UID: SW-ACQ-006
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Sensor silence
+STATEMENT: >>>
+The acquisition component shall detect that no sample was received for a configurable number of sample periods, count each occurrence, and report the sensor as unavailable with the cause until samples are received again.
+<<<
+COMMENT: >>>
+A read failure reported by the sensor is counted and reported apart, with the same handling. The application decides the reaction (see SW-APP-004).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-006
+
+[REQUIREMENT]
+UID: SW-ACQ-007
+STATUS: Planned
+VERIFICATION: Test
+TITLE: Window timestamp
+STATEMENT: >>>
+The acquisition component shall give each window the time of its end, derived from the sequence numbers of its samples and the output data rate, from a time origin taken at the start of the acquisition.
+<<<
+RATIONALE: >>>
+Samples carry no timestamp; deriving the time from the numbering gives regular timestamps that do not depend on when the samples were read.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS-FUNC-013
 
 [REQUIREMENT]
 UID: SW-FEAT-001

@@ -9,6 +9,7 @@
 
 add_library(ef_fakes STATIC
   fake_clock.cpp
+  fake_log.cpp
   fake_sensor.cpp
 )
 

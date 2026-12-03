@@ -16,8 +16,11 @@ from pathlib import Path
 
 # Standard headers the core may include: no allocation, no I/O, no OS.
 APPROVED_STD_HEADERS = {
+    "algorithm",
     "array",
-    "chrono"
+    "atomic",
+    "bit",
+    "chrono",
     "cstddef",
     "cstdint",
     "limits",

@@ -10,6 +10,12 @@
 
 ### Revision history <!-- omit from toc -->
 
+**v0.6 — 2026-12-03**
+
+Acquisition component designed:
+
+- §5.2: acquisition split into sample collector, ring buffer and windower behind one facade, with a link to the acquisition design note
+
 **v0.5 — 2026-11-29**
 
 Layers mapped to the source tree and to the usual embedded vocabulary:
@@ -315,7 +321,7 @@ Adapters use the generic RTOS APIs and contain no board-specific code. What diff
 | Component | Responsibility | Requirements |
 |---|---|---|
 | `app` | Start-up sequence, state machine, thread creation, configuration | SYS-FUNC-005, SYS-FUNC-006 |
-| `acquisition` | Ring buffer fed by the sensor adapter, sequence check, windowing with overlap | SYS-FUNC-001…003, SYS-PERF-001 |
+| `acquisition` | Sample collector (reads the sensor port, checks the sequence, counts losses) feeding a ring buffer, read by the windower (overlapping, timestamped windows); one facade starts and stops the three. Design: [acquisition note](notes/acquisition.md) | SYS-FUNC-001…003, SYS-FUNC-006, SYS-PERF-001 |
 | `features` | Feature vector per window, versioned feature set | SYS-FUNC-004 |
 | `detectors` | Common detector interface, ML detector over the inference port, baseline spectral detector | SYS-FUNC-010…014 |
 | `results` | Detection record | SYS-FUNC-013 |

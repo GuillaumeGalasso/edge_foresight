@@ -11,7 +11,7 @@
 | Thread | Priority | Role | Timing budget |
 |---|---|---|---|
 | Acquisition | Highest, preemptive | Drain the sensor FIFO into the ring buffer | Never blocks; one FIFO drain shorter than the FIFO fill time |
-| Processing | Medium | Features, detection, result for each window | One window per window period [TBD-01] |
+| Processing | Medium | Features, detection, result for each window | One window per window step (512 samples, 0.5 s at 1 kHz) |
 | Communication | Low | Publish results and health, reconnect | Best effort; never blocks processing |
 | Diagnostics | Lowest | Shell commands, development configuration only | — |
 
@@ -41,7 +41,7 @@ flowchart TB
 ```
 
 - Size: at least two windows plus the samples produced during the worst-case inference time.
-- Single producer (acquisition), single consumer (processing): no lock on the data path.
+- Single producer (acquisition), single consumer (processing): no lock on the data path. Design of the ring buffer and of the state shared between the threads: [acquisition note](acquisition.md).
 - Overflow increments a counter visible in diagnostics; it must stay at zero in nominal operation (SYS-PERF-001).
 
 ## Publication queue
