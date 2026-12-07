@@ -1,29 +1,49 @@
-#ifndef CORE_BUFFER_SAMPLE_HPP
-#define CORE_BUFFER_SAMPLE_HPP
+/*
+ * Copyright (c) 2026 Guillaume Galasso
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file sample_collector.hpp
+ * @brief Reads the sensor port, checks the sequence numbers and fills the ring
+ * buffer.
+ */
+
+#ifndef CORE_SAMPLE_COLLECTOR_HPP
+#define CORE_SAMPLE_COLLECTOR_HPP
 
 #include <cstddef>
+#include <cstdint>
 
-#include "acquisition_types.hpp"
-#include "module_log.hpp"
+#include "core/acquisition_types.hpp"
+#include "core/module_log.hpp"
 #include "ports/sensor.hpp"
+#include "ports/status.hpp"
 
 namespace ef::core
 {
 
-class SampleCollector // non copiable
+/// Producer side of the acquisition: the only one to push into the ring buffer.
+class SampleCollector
 {
   public:
-    static constexpr std::size_t kReadBatch = 32;
-    static constexpr std::size_t kMaxReadsPerCollect = 8;
+    static constexpr std::size_t kReadBatch = 32;         ///< Samples asked per read.
+    static constexpr std::size_t kMaxReadsPerCollect = 8; ///< Reads per collect() at most.
 
-    SampleCollector(Sensor& sensor, SampleRing::Writer& writer, ModuleLog& log);
+    SampleCollector(Sensor& sensor, SampleRing& ring, ModuleLog& log);
+    SampleCollector(const SampleCollector&) = delete;
+    SampleCollector& operator=(const SampleCollector&) = delete;
+
     Status start(SensorConfig config);
     Status stop();
     Status collect();
     [[nodiscard]] CollectorCounters counters() const;
     [[nodiscard]] SensorFault fault() const;
+
+  private:
+    // TODO: tes membres privés.
 };
 
 } // namespace ef::core
 
-#endif /* CORE_BUFFER_SAMPLE_HPP */
+#endif /* CORE_SAMPLE_COLLECTOR_HPP */

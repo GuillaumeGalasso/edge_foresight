@@ -1,25 +1,44 @@
+/*
+ * Copyright (c) 2026 Guillaume Galasso
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file windower.hpp
+ * @brief Cuts the buffered samples into overlapping, timestamped windows.
+ */
+
 #ifndef CORE_WINDOWER_HPP
 #define CORE_WINDOWER_HPP
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
+#include "core/acquisition_types.hpp"
 #include "ports/sensor.hpp"
 #include "ports/status.hpp"
-
-#include "acquisition_types.hpp"
 
 namespace ef::core
 {
 
-class Windower // non copiable
+/// Consumer side of the acquisition: the only one to read and discard from the
+/// ring buffer.
+class Windower
 {
   public:
-    explicit Windower(SampleRing::Reader& reader);
+    explicit Windower(SampleRing& ring);
+    Windower(const Windower&) = delete;
+    Windower& operator=(const Windower&) = delete;
+
     Status start(WindowConfig config, std::uint32_t frequency_hz,
                  std::chrono::microseconds start_us);
     void stop();
     Status next_window(std::span<Sample> window, WindowInfo& info, bool& ready);
+
+  private:
+    // TODO: tes membres privés.
 };
 
 } // namespace ef::core

@@ -1,22 +1,23 @@
-#include "windower.hpp"
+// TODO: logic of the ticket steps; these bodies only make the tests build.
 
-#include "ports/status.hpp"
+#include "core/windower.hpp"
 
 namespace ef::core
 {
 
-Status Windower::start(WindowConfig config, std::uint32_t frequency_hz,
-                       std::chrono::microseconds start_us)
+Windower::Windower(SampleRing& /*ring*/) {}
+
+Status Windower::start(WindowConfig /*config*/, std::uint32_t /*frequency_hz*/,
+                       std::chrono::microseconds /*start_us*/)
 {
     return Status::Ok;
 }
 
-void Windower::stop()
+void Windower::stop() {}
+
+Status Windower::next_window(std::span<Sample> /*window*/, WindowInfo& /*info*/, bool& ready)
 {
-    return;
-}
-Status Windower::next_window(std::span<Sample> window, WindowInfo& info, bool& ready)
-{
+    ready = false;
     return Status::Ok;
 }
 

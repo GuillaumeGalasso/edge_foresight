@@ -97,7 +97,7 @@ bool collect_all(SampleCollector& collector, const FakeSensor& sensor)
 
 void empty_ring(void* /*fixture*/)
 {
-    ring.reader().discard_all();
+    ring.discard_all();
 }
 
 } // namespace
@@ -110,7 +110,7 @@ ZTEST(sample_collector, test_start_starts_the_sensor_with_the_configuration)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
 
     zassert_equal(collector.start(kConfig), Status::Ok);
 
@@ -124,7 +124,7 @@ ZTEST(sample_collector, test_second_start_is_refused)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     zassert_equal(collector.start(kConfig), Status::Ok);
 
     zassert_equal(collector.start(kConfig), Status::InvalidArgument);
@@ -136,7 +136,7 @@ ZTEST(sample_collector, test_sensor_start_failure_is_returned_and_nothing_is_col
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(consecutive(0, 10));
     sensor.fail_next_start(Status::IoError);
 
@@ -144,7 +144,7 @@ ZTEST(sample_collector, test_sensor_start_failure_is_returned_and_nothing_is_col
 
     zassert_equal(collector.collect(), Status::Ok);
     zassert_equal(sensor.read_calls(), 0U, "the sensor was read while not started");
-    zassert_equal(ring.reader().size(), 0U);
+    zassert_equal(ring.size(), 0U);
 }
 
 /// @relation(SW-ACQ-001, scope=function)
@@ -153,7 +153,7 @@ ZTEST(sample_collector, test_collect_before_start_reads_nothing)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
 
     zassert_equal(collector.collect(), Status::Ok);
 
@@ -166,18 +166,18 @@ ZTEST(sample_collector, test_samples_reach_the_ring_buffer_in_order_with_their_v
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(consecutive(100, 10));
     zassert_equal(collector.start(kConfig), Status::Ok);
 
     zassert_equal(collector.collect(), Status::Ok);
 
-    zassert_equal(ring.reader().size(), 10U);
+    zassert_equal(ring.size(), 10U);
     for (std::size_t i = 0; i < 10U; ++i)
     {
-        zassert_equal(ring.reader().peek(i).seq_num, 100U + i, "entry %zu", i);
-        zassert_equal(ring.reader().peek(i).accel_x_mg, static_cast<std::int16_t>(i));
-        zassert_equal(ring.reader().peek(i).accel_z_mg, 1'000);
+        zassert_equal(ring.peek(i).seq_num, 100U + i, "entry %zu", i);
+        zassert_equal(ring.peek(i).accel_x_mg, static_cast<std::int16_t>(i));
+        zassert_equal(ring.peek(i).accel_z_mg, 1'000);
     }
 }
 
@@ -187,16 +187,16 @@ ZTEST(sample_collector, test_only_the_first_sample_after_start_opens_a_segment)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(consecutive(0, 5));
     zassert_equal(collector.start(kConfig), Status::Ok);
 
     zassert_equal(collector.collect(), Status::Ok);
 
-    zassert_true(ring.reader().peek(0).segment_start);
+    zassert_true(ring.peek(0).segment_start);
     for (std::size_t i = 1; i < 5U; ++i)
     {
-        zassert_false(ring.reader().peek(i).segment_start, "entry %zu", i);
+        zassert_false(ring.peek(i).segment_start, "entry %zu", i);
     }
 }
 
@@ -206,13 +206,13 @@ ZTEST(sample_collector, test_one_collect_reads_a_bounded_number_of_samples)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(consecutive(0, kPerCollect + 100U));
     zassert_equal(collector.start(kConfig), Status::Ok);
 
     zassert_equal(collector.collect(), Status::Ok);
 
-    zassert_equal(ring.reader().size(), kPerCollect);
+    zassert_equal(ring.size(), kPerCollect);
     zassert_equal(sensor.read_calls(), SampleCollector::kMaxReadsPerCollect);
 }
 
@@ -222,7 +222,7 @@ ZTEST(sample_collector, test_collect_stops_reading_once_the_sensor_is_drained)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(consecutive(0, SampleCollector::kReadBatch + 1U));
     zassert_equal(collector.start(kConfig), Status::Ok);
 
@@ -238,7 +238,7 @@ ZTEST(sample_collector, test_first_sample_is_the_reference_whatever_its_number)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(consecutive(1'234, 10));
     zassert_equal(collector.start(kConfig), Status::Ok);
 
@@ -253,14 +253,14 @@ ZTEST(sample_collector, test_gap_adds_its_size_to_the_lost_samples)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(numbered({497, 498, 499, 510, 511}));
     zassert_equal(collector.start(kConfig), Status::Ok);
 
     zassert_equal(collector.collect(), Status::Ok);
 
     zassert_equal(collector.counters().sequence_gaps, 10U);
-    zassert_equal(ring.reader().size(), 5U, "a sample after the gap was not stored");
+    zassert_equal(ring.size(), 5U, "a sample after the gap was not stored");
 }
 
 /// @relation(SW-ACQ-002, scope=function)
@@ -269,7 +269,7 @@ ZTEST(sample_collector, test_wrap_of_the_sequence_number_is_not_a_loss)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(numbered({0xFFFF'FFFEU, 0xFFFF'FFFFU, 0U, 1U}));
     zassert_equal(collector.start(kConfig), Status::Ok);
 
@@ -284,7 +284,7 @@ ZTEST(sample_collector, test_gap_across_the_wrap_is_counted_exactly)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     // 0xFFFFFFFF, 0, 1 and 2 are missing.
     sensor.load(numbered({0xFFFF'FFFEU, 3U}));
     zassert_equal(collector.start(kConfig), Status::Ok);
@@ -300,7 +300,7 @@ ZTEST(sample_collector, test_step_back_is_not_counted_as_billions_of_losses)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     // 99 goes back: the port contract is broken, not a gap.
     sensor.load(numbered({100, 101, 99, 100, 101}));
     zassert_equal(collector.start(kConfig), Status::Ok);
@@ -316,13 +316,13 @@ ZTEST(sample_collector, test_full_ring_drops_and_counts_without_counting_a_gap)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(consecutive(0, kRingCapacity + 500U));
     zassert_equal(collector.start(kConfig), Status::Ok);
 
     zassert_true(collect_all(collector, sensor), "collect() failed or blocked");
 
-    zassert_equal(ring.reader().size(), kRingCapacity);
+    zassert_equal(ring.size(), kRingCapacity);
     zassert_equal(collector.counters().overflow_drops, 500U);
     zassert_equal(collector.counters().sequence_gaps, 0U, "dropped samples counted twice");
     zassert_equal(sensor.remaining(), 0U, "the sensor was not drained while the ring was full");
@@ -334,7 +334,7 @@ ZTEST(sample_collector, test_overflow_is_logged_once_at_start_and_once_at_end)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(consecutive(0, kRingCapacity + 500U));
     zassert_equal(collector.start(kConfig), Status::Ok);
     zassert_true(collect_all(collector, sensor));
@@ -343,12 +343,12 @@ ZTEST(sample_collector, test_overflow_is_logged_once_at_start_and_once_at_end)
     zassert_true(log.last_module() == "acquisition");
 
     // The consumer frees space: the next sample is accepted again.
-    ring.reader().discard_all();
+    ring.discard_all();
     sensor.load(numbered({kRingCapacity + 500U}));
     zassert_equal(collector.collect(), Status::Ok);
 
     zassert_equal(log.count(Severity::Info), 1U, "end of the overflow not logged");
-    zassert_equal(ring.reader().size(), 1U);
+    zassert_equal(ring.size(), 1U);
 }
 
 /// @relation(SW-ACQ-001, scope=function)
@@ -357,7 +357,7 @@ ZTEST(sample_collector, test_read_error_is_returned_counted_and_raises_the_fault
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(consecutive(0, 10));
     zassert_equal(collector.start(kConfig), Status::Ok);
     sensor.fail_on_read(1, Status::IoError);
@@ -375,7 +375,7 @@ ZTEST(sample_collector, test_fault_clears_when_samples_come_back)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(consecutive(0, 10));
     zassert_equal(collector.start(kConfig), Status::Ok);
     sensor.fail_on_read(1, Status::IoError);
@@ -384,7 +384,7 @@ ZTEST(sample_collector, test_fault_clears_when_samples_come_back)
     zassert_equal(collector.collect(), Status::Ok);
 
     zassert_equal(collector.fault(), SensorFault::None);
-    zassert_equal(ring.reader().size(), 10U);
+    zassert_equal(ring.size(), 10U);
     zassert_equal(collector.counters().read_errors, 1U, "the error count must not decrease");
 }
 
@@ -394,7 +394,7 @@ ZTEST(sample_collector, test_repeated_read_errors_are_counted_but_logged_once)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     zassert_equal(collector.start(kConfig), Status::Ok);
     sensor.fail_on_read(1, Status::IoError);
     zassert_equal(collector.collect(), Status::IoError);
@@ -412,7 +412,7 @@ ZTEST(sample_collector, test_stop_stops_the_sensor_and_can_be_repeated)
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     zassert_equal(collector.start(kConfig), Status::Ok);
 
     zassert_equal(collector.stop(), Status::Ok);
@@ -427,7 +427,7 @@ ZTEST(sample_collector, test_restart_takes_a_new_reference_and_keeps_the_counter
     FakeSensor sensor;
     FakeLog log;
     ModuleLog module_log{log, LogModule::Acquisition};
-    SampleCollector collector{sensor, ring.writer(), module_log};
+    SampleCollector collector{sensor, ring, module_log};
     sensor.load(numbered({0, 1, 5}));
     zassert_equal(collector.start(kConfig), Status::Ok);
     zassert_equal(collector.collect(), Status::Ok);
@@ -440,5 +440,5 @@ ZTEST(sample_collector, test_restart_takes_a_new_reference_and_keeps_the_counter
 
     zassert_equal(collector.counters().sequence_gaps, 3U,
                   "counters reset, or a loss across the restart");
-    zassert_true(ring.reader().peek(3).segment_start, "no new segment after the restart");
+    zassert_true(ring.peek(3).segment_start, "no new segment after the restart");
 }

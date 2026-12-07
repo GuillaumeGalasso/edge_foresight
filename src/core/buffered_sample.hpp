@@ -17,7 +17,18 @@ struct BufferedSample
 };
 [[nodiscard]] constexpr BufferedSample to_buffered(const Sample& sample, bool segment_start);
 [[nodiscard]] constexpr Sample to_sample(const BufferedSample& entry);
-// + les deux gardes de la note §5 (décomposition à 4 champs, sizeof égaux)
+
+// BufferedSample copies the fields of Sample: adding a field to Sample must
+// break the build here, so that BufferedSample is updated too.
+inline constexpr bool kSampleHasFourFields = []
+{
+    [[maybe_unused]] auto [seq_num, accel_x_mg, accel_y_mg, accel_z_mg] = Sample{};
+    return true;
+}();
+
+// The segment marker fits in the padding of Sample: it costs no memory.
+static_assert(sizeof(BufferedSample) == sizeof(Sample),
+              "BufferedSample grew: the segment marker no longer fits in the padding of Sample");
 
 } // namespace ef::core
 

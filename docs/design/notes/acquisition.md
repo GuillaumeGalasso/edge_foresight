@@ -13,8 +13,8 @@ The acquisition component turns the continuous stream of samples from the sensor
 ```mermaid
 flowchart LR
     sensor["Sensor port"] --> collector["SampleCollector<br/>reads, checks the sequence, counts"]
-    collector -- "Writer" --> ring["RingBuffer&lt;BufferedSample, 4096&gt;"]
-    ring -- "Reader" --> windower["Windower<br/>windows, losses, timestamps"]
+    collector -- "push" --> ring["RingBuffer&lt;BufferedSample, 4096&gt;"]
+    ring -- "peek, discard" --> windower["Windower<br/>windows, losses, timestamps"]
     windower --> window["Window (copy) + WindowInfo"]
     facade["Acquisition (facade)<br/>start() / stop()"] -.owns.-> collector
     facade -.owns.-> ring
@@ -26,8 +26,8 @@ flowchart LR
 | Class | Role | Knows |
 |---|---|---|
 | `ef::core::RingBuffer<T, Capacity>` | Generic single-producer single-consumer ring buffer; also used for the publication queue | Nothing of acquisition |
-| `ef::core::SampleCollector` | Starts and stops the sensor, reads it, checks the sequence numbers, pushes or drops, counts | Sensor port, ring buffer writer, module log |
-| `ef::core::Windower` | Forms the windows, copies them out, computes their losses and end time | Ring buffer reader only |
+| `ef::core::SampleCollector` | Starts and stops the sensor, reads it, checks the sequence numbers, pushes or drops, counts | Sensor port, ring buffer (pushes only), module log |
+| `ef::core::Windower` | Forms the windows, copies them out, computes their losses and end time | Ring buffer only (reads and discards only) |
 | `ef::core::Acquisition` | Facade: owns the three, one `start()` and one `stop()`, exposes counters and state | All of the above, clock, log |
 
 - **One-way dependency**: collector → ring buffer → windower. The windower never calls the collector; what it must know about the data travels with the data, in the ring buffer.
@@ -80,7 +80,7 @@ flowchart LR
 
 - **Capacity** 4096 entries, a power of two (index by mask), at least two windows of the largest length (`static_assert`), as the concurrency note requires.
 - **Entry** `BufferedSample`: the fields of `Sample` plus `segment_start`, laid out flat so that the marker fits in the padding (12 bytes, 48 KB for the buffer). Two compile-time guards, with no hard-coded number: a structured binding that only compiles while `Sample` has exactly its four fields (a new field forces the entry to follow), and `sizeof(BufferedSample) == sizeof(Sample)`.
-- **Single producer, single consumer, enforced by the types**: the buffer is used only through a `Writer` (push) and a `Reader` (size, peek, discard, discard all). The facade keeps the buffer private and gives the writer to the collector and the reader to the windower; both handles are non-copyable.
+- **Single producer, single consumer, by contract**: only the collector calls `push`; only the windower calls `size`, `peek`, `discard` and `discard_all`. The facade keeps the buffer private and gives it to these two only. Splitting the buffer into a writer handle and a reader handle would enforce the contract at compile time; it was judged not worth its complexity for two users in one component.
 - **No lock on the data path**: the write and read indices are `std::atomic<std::uint32_t>` (lock-free on the Cortex-M33, checked by `static_assert`), free-running, masked on access. The writer stores the entry, then publishes the write index (release); the reader loads the write index (acquire), then reads the entries. A mutex would make the highest-priority thread wait, with a risk of priority inversion.
 - **Emptying** is done by the reader (read index ← write index): safe even while the writer runs, so no wait and no event are needed.
 - **High watermark**: highest fill level since construction, written by the writer only, to size the buffer from field data before any loss.

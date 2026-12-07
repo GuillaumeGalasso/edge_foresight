@@ -61,7 +61,7 @@ bool push_consecutive(std::uint32_t first, std::size_t count, bool segment_start
                                    .accel_y_mg = 0,
                                    .accel_z_mg = 1'000,
                                    .segment_start = segment_start && (i == 0U)};
-        all_accepted = ring.writer().push(entry) && all_accepted;
+        all_accepted = ring.push(entry) && all_accepted;
     }
     return all_accepted;
 }
@@ -74,7 +74,7 @@ Status next(Windower& windower, std::size_t length, WindowInfo& info, bool& read
 
 void empty_ring(void* /*fixture*/)
 {
-    ring.reader().discard_all();
+    ring.discard_all();
 }
 
 } // namespace
@@ -84,7 +84,7 @@ ZTEST_SUITE(windower, nullptr, nullptr, empty_ring, nullptr, nullptr);
 /// @relation(SW-ACQ-004, scope=function)
 ZTEST(windower, test_invalid_configurations_are_refused)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
 
     zassert_equal(windower.start({.length = 0, .hop = 1}, kFrequencyHz, 0us),
                   Status::InvalidArgument);
@@ -100,7 +100,7 @@ ZTEST(windower, test_invalid_configurations_are_refused)
 /// @relation(SW-ACQ-004, scope=function)
 ZTEST(windower, test_limits_of_the_configuration_are_accepted)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
 
     zassert_equal(windower.start({.length = 1, .hop = 1}, kFrequencyHz, 0us), Status::Ok);
     zassert_equal(
@@ -111,7 +111,7 @@ ZTEST(windower, test_limits_of_the_configuration_are_accepted)
 /// @relation(SW-ACQ-004, scope=function)
 ZTEST(windower, test_no_window_before_start)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_true(push_consecutive(0, 16, true));
     WindowInfo info{};
     bool ready = true;
@@ -124,18 +124,18 @@ ZTEST(windower, test_no_window_before_start)
 /// @relation(SW-ACQ-004, scope=function)
 ZTEST(windower, test_start_discards_the_samples_already_buffered)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_true(push_consecutive(0, 8, true));
 
     zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 0us), Status::Ok);
 
-    zassert_equal(ring.reader().size(), 0U);
+    zassert_equal(ring.size(), 0U);
 }
 
 /// @relation(SW-ACQ-004, scope=function)
 ZTEST(windower, test_window_is_not_ready_until_complete)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 0us), Status::Ok);
     zassert_true(push_consecutive(0, 7, true));
     WindowInfo info{};
@@ -144,13 +144,13 @@ ZTEST(windower, test_window_is_not_ready_until_complete)
     zassert_equal(next(windower, 8, info, ready), Status::Ok);
 
     zassert_false(ready);
-    zassert_equal(ring.reader().size(), 7U, "samples consumed by an incomplete window");
+    zassert_equal(ring.size(), 7U, "samples consumed by an incomplete window");
 }
 
 /// @relation(SW-ACQ-004, scope=function)
 ZTEST(windower, test_window_holds_consecutive_samples_with_their_values)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 0us), Status::Ok);
     zassert_true(push_consecutive(100, 8, true));
     WindowInfo info{};
@@ -171,7 +171,7 @@ ZTEST(windower, test_window_holds_consecutive_samples_with_their_values)
 /// @relation(SW-ACQ-004, scope=function)
 ZTEST(windower, test_overlapping_windows_advance_by_the_hop)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_equal(windower.start({.length = 8, .hop = 4}, kFrequencyHz, 0us), Status::Ok);
     zassert_true(push_consecutive(0, 16, true));
     WindowInfo info{};
@@ -192,7 +192,7 @@ ZTEST(windower, test_overlapping_windows_advance_by_the_hop)
 /// @relation(SW-ACQ-004, scope=function)
 ZTEST(windower, test_window_across_the_end_of_the_ring_storage_is_contiguous)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_equal(windower.start({.length = 1'000, .hop = 1'000}, kFrequencyHz, 0us), Status::Ok);
     zassert_true(push_consecutive(0, kRingCapacity, true));
     WindowInfo info{};
@@ -217,7 +217,7 @@ ZTEST(windower, test_window_across_the_end_of_the_ring_storage_is_contiguous)
 /// @relation(SW-ACQ-004, scope=function)
 ZTEST(windower, test_complete_window_has_no_lost_samples)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 0us), Status::Ok);
     zassert_true(push_consecutive(0, 8, true));
     WindowInfo info{};
@@ -232,7 +232,7 @@ ZTEST(windower, test_complete_window_has_no_lost_samples)
 /// @relation(SW-ACQ-002, scope=function)
 ZTEST(windower, test_window_with_a_gap_reports_its_lost_samples)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 0us), Status::Ok);
     // 4 and 5 are missing.
     zassert_true(push_consecutive(0, 4, true));
@@ -250,7 +250,7 @@ ZTEST(windower, test_window_with_a_gap_reports_its_lost_samples)
 /// @relation(SW-ACQ-002, scope=function)
 ZTEST(windower, test_window_across_the_wrap_of_the_sequence_number_loses_nothing)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 0us), Status::Ok);
     zassert_true(push_consecutive(0xFFFF'FFFCU, 8, true));
     WindowInfo info{};
@@ -264,7 +264,7 @@ ZTEST(windower, test_window_across_the_wrap_of_the_sequence_number_loses_nothing
 /// @relation(SW-ACQ-007, scope=function)
 ZTEST(windower, test_window_end_time_follows_the_numbering)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 1s), Status::Ok);
     zassert_true(push_consecutive(100, 16, true));
     WindowInfo info{};
@@ -280,7 +280,7 @@ ZTEST(windower, test_window_end_time_follows_the_numbering)
 /// @relation(SW-ACQ-007, scope=function)
 ZTEST(windower, test_window_end_time_includes_the_periods_of_lost_samples)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 1s), Status::Ok);
     // 104 to 109 are missing: the window ends with 113, 14 periods after the start.
     zassert_true(push_consecutive(100, 4, true));
@@ -296,7 +296,7 @@ ZTEST(windower, test_window_end_time_includes_the_periods_of_lost_samples)
 /// @relation(SW-ACQ-004, scope=function)
 ZTEST(windower, test_window_buffer_smaller_than_the_window_is_refused)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 0us), Status::Ok);
     zassert_true(push_consecutive(0, 8, true));
     WindowInfo info{};
@@ -305,13 +305,13 @@ ZTEST(windower, test_window_buffer_smaller_than_the_window_is_refused)
     zassert_equal(next(windower, 7, info, ready), Status::InvalidArgument);
 
     zassert_false(ready);
-    zassert_equal(ring.reader().size(), 8U, "samples consumed by a refused call");
+    zassert_equal(ring.size(), 8U, "samples consumed by a refused call");
 }
 
 /// @relation(SW-ACQ-004, scope=function)
 ZTEST(windower, test_no_window_after_stop)
 {
-    Windower windower{ring.reader()};
+    Windower windower{ring};
     zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 0us), Status::Ok);
     zassert_true(push_consecutive(0, 8, true));
     windower.stop();
