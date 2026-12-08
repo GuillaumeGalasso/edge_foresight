@@ -49,6 +49,7 @@ class SampleCollector
     SensorFault fault_{SensorFault::None};
     uint32_t last_received_seq_num_{0};
     bool first_sample_arrived_{false};
+    bool overflowing_{false};
 };
 
 } // namespace ef::core

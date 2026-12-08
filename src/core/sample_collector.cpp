@@ -31,11 +31,12 @@ Status SampleCollector::start(SensorConfig config)
 }
 Status SampleCollector::stop()
 {
-    Status status = Status::InvalidArgument;
+    Status status = Status::Ok;
 
     if (running_)
     {
         status = sensor_.stop();
+        running_ = false;
     }
     return status;
 }
@@ -56,11 +57,6 @@ Status SampleCollector::collect()
         {
             status = sensor_.read(batch, nb_samples_read);
 
-            if (!first_sample_arrived_)
-            {
-                first_sample_arrived_ = true;
-            }
-
             if (status != Status::Ok)
             {
                 counters_.read_errors++;
@@ -77,6 +73,33 @@ Status SampleCollector::collect()
                 {
                     fault_ = SensorFault::None;
                     log_.info("Sensor read fault ends");
+                }
+            }
+
+            /* Add entry to ring buffer */
+            for (std::size_t cpt = 0; cpt < nb_samples_read; ++cpt)
+            {
+                const bool segment_start = !first_sample_arrived_;
+                first_sample_arrived_ = true;
+
+                BufferedSample buffered_sample = to_buffered(batch[cpt], segment_start);
+                const bool pushed = ring_.push(buffered_sample);
+                if (pushed)
+                {
+                    if (overflowing_)
+                    {
+                        overflowing_ = false;
+                        log_.info("No more ring buffer overflow");
+                    }
+                }
+                else
+                {
+                    counters_.overflow_drops++;
+                    if (!overflowing_)
+                    {
+                        overflowing_ = true;
+                        log_.warning("Ring buffer overflow");
+                    }
                 }
             }
 

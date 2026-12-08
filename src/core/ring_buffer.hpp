@@ -93,8 +93,7 @@ template <typename T, std::size_t Capacity> class RingBuffer
     /// Removes every item.
     void discard_all()
     {
-        std::uint32_t read = read_idx_ & (Capacity - 1);
-        read_idx_.store(read + this->size(), std::memory_order_release);
+        read_idx_ = write_idx_.load();
     }
 
     // ---- Either side ----
