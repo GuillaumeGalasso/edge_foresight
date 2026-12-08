@@ -41,7 +41,14 @@ class SampleCollector
     [[nodiscard]] SensorFault fault() const;
 
   private:
-    // TODO: tes membres privés.
+    Sensor& sensor_;
+    SampleRing& ring_;
+    ModuleLog& log_;
+    bool running_{false};
+    CollectorCounters counters_{};
+    SensorFault fault_{SensorFault::None};
+    uint32_t last_received_seq_num_{0};
+    bool first_sample_arrived_{false};
 };
 
 } // namespace ef::core

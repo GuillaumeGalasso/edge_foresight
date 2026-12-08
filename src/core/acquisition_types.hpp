@@ -36,10 +36,13 @@ struct WindowConfig
 
 struct WindowInfo
 {
-    std::uint32_t first_seq;             // numéro du premier échantillon
-    std::uint32_t lost_samples;          // échantillons manquants dans la fenêtre
-    std::uint64_t end_us;                // fin de la fenêtre, en µs (base : port Clock)
-    [[nodiscard]] bool degraded() const; // lost_samples != 0
+    std::uint32_t first_seq;    // numéro du premier échantillon
+    std::uint32_t lost_samples; // échantillons manquants dans la fenêtre
+    std::uint64_t end_us;       // fin de la fenêtre, en µs (base : port Clock)
+    [[nodiscard]] bool degraded() const
+    {
+        return lost_samples != 0;
+    }
 };
 
 struct AcquisitionConfig
