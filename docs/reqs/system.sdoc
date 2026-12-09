@@ -1,6 +1,6 @@
 [DOCUMENT]
 TITLE: EdgeForesight — System Requirements
-VERSION: 0.1 (draft for review)
+VERSION: 0.2 (draft for review)
 
 [GRAMMAR]
 ELEMENTS:
@@ -110,7 +110,7 @@ STATEMENT: >>>
      - Close before
    * - TBD-01
      - Window length and overlap
-     - Implementation of windowing
+     - Closed: 1024 samples, overlap 512 (software requirement SW-ACQ-004)
    * - TBD-02
      - Inference latency bound on the NPU
      - Inference latency guard in CI (set from first measurements)
@@ -184,7 +184,7 @@ STATUS: Planned
 VERIFICATION: Test
 TITLE: Windowing
 STATEMENT: >>>
-The device shall group acquired samples into windows of configurable length and overlap [TBD-01].
+The device shall group acquired samples into windows of configurable length and overlap.
 <<<
 
 [REQUIREMENT]

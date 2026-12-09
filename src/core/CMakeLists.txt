@@ -30,10 +30,15 @@ function(ef_core_build_rules target)
   )
 endfunction()
 
-# The core. ports_check.cpp compiles every port header under these rules until
-# real core sources include them.
+# The core. ports_check.cpp compiles every port header under these rules, even
+# those no core source includes yet. The ring buffer and the other headers of
+# the core are included through the sources below.
 add_library(ef_core STATIC
   ports_check.cpp
+  module_log.cpp
+  sample_collector.cpp
+  windower.cpp
+  acquisition.cpp
 )
 ef_core_build_rules(ef_core)
 
