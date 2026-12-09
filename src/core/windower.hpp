@@ -38,7 +38,13 @@ class Windower
     Status next_window(std::span<Sample> window, WindowInfo& info, bool& ready);
 
   private:
-    // TODO: tes membres privés.
+    SampleRing& ring_;
+    bool running_{false};
+    WindowConfig config_{};
+    std::uint32_t frequency_hz_{};
+    std::chrono::microseconds start_us_{};
+    bool reference_set_{false};
+    std::uint32_t reference_seq_num_{};
 };
 
 } // namespace ef::core

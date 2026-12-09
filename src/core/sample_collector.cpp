@@ -2,6 +2,11 @@
 
 #include "core/sample_collector.hpp"
 
+namespace
+{
+constexpr std::uint32_t kMaxForwardGap = std::uint32_t{1} << 31;
+}
+
 namespace ef::core
 {
 
@@ -76,12 +81,30 @@ Status SampleCollector::collect()
                 }
             }
 
-            /* Add entry to ring buffer */
+            /* Iterate over the samples */
             for (std::size_t cpt = 0; cpt < nb_samples_read; ++cpt)
             {
-                const bool segment_start = !first_sample_arrived_;
+                bool segment_start = !first_sample_arrived_;
                 first_sample_arrived_ = true;
+                std::uint32_t seq_num = batch[cpt].seq_num;
 
+                /* Sequence number coherency check */
+
+                if (segment_start)
+                {
+                    last_received_seq_num_ = seq_num - 1;
+                }
+
+                std::uint32_t gap = seq_num - last_received_seq_num_;
+
+                if ((gap > 1) && (gap < kMaxForwardGap))
+                {
+                    counters_.sequence_gaps += (gap - 1);
+                }
+
+                last_received_seq_num_ = seq_num;
+
+                /* Add entry to ring buffer */
                 BufferedSample buffered_sample = to_buffered(batch[cpt], segment_start);
                 const bool pushed = ring_.push(buffered_sample);
                 if (pushed)
