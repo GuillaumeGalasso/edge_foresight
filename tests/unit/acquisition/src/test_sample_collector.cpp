@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <span>
+#include <type_traits>
 
 #include <zephyr/ztest.h>
 
@@ -48,6 +49,10 @@ namespace
 {
 
 constexpr SensorConfig kConfig{.frequency_hz = 1'000, .range_g = 2};
+
+// Holds references and the state of the sequence check: not copyable.
+static_assert(!std::is_copy_constructible_v<SampleCollector>);
+static_assert(!std::is_copy_assignable_v<SampleCollector>);
 
 /// Samples collected in one collect() call at most.
 constexpr std::size_t kPerCollect =

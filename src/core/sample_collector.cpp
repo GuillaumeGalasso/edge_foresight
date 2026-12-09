@@ -1,11 +1,24 @@
-// TODO: logic of the ticket steps; these bodies only make the tests build.
+/*
+ * Copyright (c) 2026 Guillaume Galasso
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file sample_collector.cpp
+ * @brief Collection of the samples: read, sequence check, push or drop.
+ */
 
 #include "core/sample_collector.hpp"
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
 namespace
 {
+/// A difference of numbers at or above 2^31 is a step back, not a loss.
 constexpr std::uint32_t kMaxForwardGap = std::uint32_t{1} << 31;
-}
+} // namespace
 
 namespace ef::core
 {
@@ -15,6 +28,7 @@ SampleCollector::SampleCollector(Sensor& sensor, SampleRing& ring, ModuleLog& lo
 {
 }
 
+/// @relation(SW-ACQ-001, scope=function)
 Status SampleCollector::start(SensorConfig config)
 {
     Status status = Status::IntegrityFailure;
@@ -29,11 +43,13 @@ Status SampleCollector::start(SensorConfig config)
         {
             running_ = true;
             first_sample_arrived_ = false;
+            overflowing_ = false;
             fault_ = SensorFault::None;
         }
     }
     return status;
 }
+/// @relation(SW-ACQ-001, scope=function)
 Status SampleCollector::stop()
 {
     Status status = Status::Ok;
@@ -45,6 +61,9 @@ Status SampleCollector::stop()
     }
     return status;
 }
+/// @relation(SW-ACQ-001, scope=function)
+/// @relation(SW-ACQ-002, scope=function)
+/// @relation(SW-ACQ-003, scope=function)
 Status SampleCollector::collect()
 {
     Status status = Status::InvalidArgument;
@@ -132,6 +151,7 @@ Status SampleCollector::collect()
 
     return status;
 }
+/// @relation(SW-ACQ-003, scope=function)
 CollectorCounters SampleCollector::counters() const
 {
     return counters_;

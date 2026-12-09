@@ -7,11 +7,15 @@
  * @file ring_buffer.hpp
  * @brief Fixed-capacity single-producer single-consumer ring buffer, with no
  * lock.
+ *
+ * @relation(SW-ACQ-001, scope=file)
+ * @relation(SW-ACQ-003, scope=file)
  */
 
 #ifndef CORE_RING_BUFFER_HPP
 #define CORE_RING_BUFFER_HPP
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -25,7 +29,15 @@ namespace ef::core
  * @brief Ring buffer of @p Capacity items of type @p T.
  *
  * Contract: one producer only calls push(); one consumer only calls size(),
- * peek(), discard() and discard_all().
+ * peek(), discard() and discard_all(). Not copyable.
+ *
+ * The indices are free-running 32-bit counters: the number of items is
+ * write - read, modulo 2^32, and an index is masked with Capacity - 1 only to
+ * reach the storage. The atomics use the default ordering (sequentially
+ * consistent).
+ *
+ * @tparam T Item type, copied in and out.
+ * @tparam Capacity Number of items, a power of two.
  */
 template <typename T, std::size_t Capacity> class RingBuffer
 {
@@ -48,14 +60,14 @@ template <typename T, std::size_t Capacity> class RingBuffer
     {
         bool res = false;
 
-        if (this->size() < this->capacity())
+        if (size() < capacity())
         {
             const std::uint32_t write = write_idx_ & (Capacity - 1);
 
             buffer_[write] = item;
             write_idx_++;
 
-            if (this->size() > high_watermark_)
+            if (size() > high_watermark_)
             {
                 high_watermark_++;
             }
@@ -84,10 +96,8 @@ template <typename T, std::size_t Capacity> class RingBuffer
     /// Removes the @p count oldest items, at most size().
     void discard(std::size_t count)
     {
-        std::uint32_t read = read_idx_ & (Capacity - 1);
-        std::uint32_t del_count = std::min(count, this->size());
-
-        read_idx_.store(read + del_count, std::memory_order_release);
+        // Advance the free-running index; never store a masked value.
+        read_idx_ += static_cast<std::uint32_t>(std::min(count, size()));
     }
 
     /// Removes every item.
@@ -111,11 +121,10 @@ template <typename T, std::size_t Capacity> class RingBuffer
     }
 
   private:
-    // TODO: tes membres privés (stockage, index d'écriture, index de lecture, niveau maximum).
-    std::atomic<std::uint32_t> write_idx_{0};
-    std::atomic<std::uint32_t> read_idx_{0};
-    std::array<T, Capacity> buffer_{};
-    std::atomic<std::uint32_t> high_watermark_{0};
+    std::atomic<std::uint32_t> write_idx_{0};      ///< Free-running; written by the producer only.
+    std::atomic<std::uint32_t> read_idx_{0};       ///< Free-running; written by the consumer only.
+    std::array<T, Capacity> buffer_{};             ///< Storage, indexed by index & (Capacity - 1).
+    std::atomic<std::uint32_t> high_watermark_{0}; ///< Written by the producer only.
 };
 
 } // namespace ef::core

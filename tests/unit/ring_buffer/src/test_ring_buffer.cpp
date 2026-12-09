@@ -15,6 +15,7 @@
  */
 
 #include <cstddef>
+#include <type_traits>
 
 #include <zephyr/ztest.h>
 
@@ -27,6 +28,10 @@ namespace
 
 constexpr std::size_t kCapacity = 8;
 using SmallRing = RingBuffer<int, kCapacity>;
+
+// One buffer, one owner: a copy would split the data between two indices.
+static_assert(!std::is_copy_constructible_v<SmallRing>);
+static_assert(!std::is_copy_assignable_v<SmallRing>);
 
 /// Pushes @p count values from @p first, increasing by one; true if all were accepted.
 bool push_values(SmallRing& ring, int first, std::size_t count)
@@ -162,4 +167,61 @@ ZTEST(ring_buffer, test_high_watermark_reaches_the_capacity_when_full)
     zassert_false(ring.push(0));
 
     zassert_equal(ring.high_watermark(), kCapacity);
+}
+
+/// @relation(SW-ACQ-001, scope=function)
+ZTEST(ring_buffer, test_size_stays_right_after_many_turns_of_the_storage)
+{
+    SmallRing ring;
+    zassert_true(push_values(ring, 0, 2));
+
+    // Push 4, discard 4, twenty times: both indices go far beyond the capacity.
+    for (std::size_t turn = 0; turn < 20U; ++turn)
+    {
+        zassert_true(push_values(ring, 0, 4), "turn %zu", turn);
+        ring.discard(4);
+
+        zassert_equal(ring.size(), 2U, "turn %zu: size %zu", turn, ring.size());
+    }
+}
+
+/// @relation(SW-ACQ-001, scope=function)
+ZTEST(ring_buffer, test_items_keep_their_order_after_many_turns_of_the_storage)
+{
+    SmallRing ring;
+
+    // 5 turns of the storage: indices from 40 upwards.
+    for (int value = 0; value < 40; ++value)
+    {
+        zassert_true(ring.push(value));
+        ring.discard(1);
+    }
+    zassert_true(push_values(ring, 100, kCapacity));
+
+    zassert_equal(ring.size(), kCapacity);
+    for (std::size_t i = 0; i < kCapacity; ++i)
+    {
+        zassert_equal(ring.peek(i), 100 + static_cast<int>(i), "item %zu", i);
+    }
+    ring.discard(3);
+    zassert_equal(ring.size(), kCapacity - 3U);
+    zassert_equal(ring.peek(0), 103);
+}
+
+/// @relation(SW-ACQ-001, scope=function)
+ZTEST(ring_buffer, test_discard_all_after_many_turns_of_the_storage_empties)
+{
+    SmallRing ring;
+    for (int value = 0; value < 37; ++value)
+    {
+        zassert_true(ring.push(value));
+        ring.discard(1);
+    }
+    zassert_true(push_values(ring, 0, 5));
+
+    ring.discard_all();
+
+    zassert_equal(ring.size(), 0U);
+    zassert_true(push_values(ring, 0, kCapacity), "capacity lost");
+    zassert_false(ring.push(99));
 }

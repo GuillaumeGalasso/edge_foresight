@@ -1,3 +1,13 @@
+/*
+ * Copyright (c) 2026 Guillaume Galasso
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file module_log.cpp
+ * @brief Log of one module of the core.
+ */
+
 #include "core/module_log.hpp"
 
 namespace ef::core

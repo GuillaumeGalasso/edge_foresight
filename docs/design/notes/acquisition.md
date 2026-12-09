@@ -41,9 +41,9 @@ flowchart LR
 
 1. refused if already running (InvalidArgument);
 2. the windower checks the window configuration; on error, nothing has started;
-3. the windower empties the ring buffer from the reader side and takes the time origin from the clock;
+3. the facade reads the time origin from the clock; the windower keeps it, empties the ring buffer from the reader side and forgets the time reference of the previous run;
 4. the collector starts the sensor; on error, the windower is stopped again and the status is returned;
-5. running.
+5. running; the start is logged (info).
 
 **Stop** — `Acquisition::stop()`: stop the collector (and the sensor) first, so that nothing more comes in, then the windower. Can be called again; a sensor failure while stopping still leaves the acquisition stopped (port contract), and the status is returned.
 
@@ -81,7 +81,7 @@ flowchart LR
 - **Capacity** 4096 entries, a power of two (index by mask), at least two windows of the largest length (`static_assert`), as the concurrency note requires.
 - **Entry** `BufferedSample`: the fields of `Sample` plus `segment_start`, laid out flat so that the marker fits in the padding (12 bytes, 48 KB for the buffer). Two compile-time guards, with no hard-coded number: a structured binding that only compiles while `Sample` has exactly its four fields (a new field forces the entry to follow), and `sizeof(BufferedSample) == sizeof(Sample)`.
 - **Single producer, single consumer, by contract**: only the collector calls `push`; only the windower calls `size`, `peek`, `discard` and `discard_all`. The facade keeps the buffer private and gives it to these two only. Splitting the buffer into a writer handle and a reader handle would enforce the contract at compile time; it was judged not worth its complexity for two users in one component.
-- **No lock on the data path**: the write and read indices are `std::atomic<std::uint32_t>` (lock-free on the Cortex-M33, checked by `static_assert`), free-running, masked on access. The writer stores the entry, then publishes the write index (release); the reader loads the write index (acquire), then reads the entries. A mutex would make the highest-priority thread wait, with a risk of priority inversion.
+- **No lock on the data path**: the write and read indices are `std::atomic<std::uint32_t>` (lock-free on the Cortex-M33, checked by `static_assert`), free-running, masked on access only: every update adds to the index (`+=`), never stores a masked value. The writer stores the entry, then publishes the write index; the reader loads the write index, then reads the entries. The atomics keep the default ordering (sequentially consistent), which gives these guarantees with no explicit memory order; release/acquire would be enough, and is a possible optimization once measured. A mutex would make the highest-priority thread wait, with a risk of priority inversion.
 - **Emptying** is done by the reader (read index ← write index): safe even while the writer runs, so no wait and no event are needed.
 - **High watermark**: highest fill level since construction, written by the writer only, to size the buffer from field data before any loss.
 
@@ -91,8 +91,8 @@ One writer per item; everyone else reads only.
 
 | Item | Writer | Readers | Width | Protection when the threads come |
 |---|---|---|---|---|
-| Ring buffer entries and write index | Collector (acquisition thread) | Windower | 32 bits | Atomic, release/acquire |
-| Ring buffer read index | Windower (processing thread) | Collector | 32 bits | Atomic, release/acquire |
+| Ring buffer entries and write index | Collector (acquisition thread) | Windower | 32 bits | Atomic index, sequentially consistent |
+| Ring buffer read index | Windower (processing thread) | Collector | 32 bits | Atomic, sequentially consistent |
 | High watermark | Collector | Application, health | 32 bits | Atomic |
 | Counters (gaps, overflow, read errors) | Collector | Application, health | 32 bits each | Atomic each; a consistent snapshot of several needs a copy under a short critical section |
 | Sensor state and its cause | Collector | Application | 8 bits | Atomic |
@@ -102,7 +102,7 @@ One writer per item; everyone else reads only.
 ## 7. Sensor failures
 
 - **Read failure** (`IoError`): counted, reported at once, logged once per episode; `collect()` returns the status and keeps trying at every call. The sensor state becomes "unavailable, cause read error" and clears when samples come back.
-- **Logs**: overflow logged at its start and at its end, read failure at its start and at its recovery: one message per episode, never one per sample.
+- **Logs**: overflow logged at its start and at its end, read failure at its start and at its recovery: one message per episode, never one per sample. The facade logs the start and the stop of the acquisition.
 - **Reaction**: decided by the application, which polls the state at known instants (deterministic timing analysis, no code of the application in the acquisition thread). No callback.
 
 ## 8. Later milestone (designed, not implemented)

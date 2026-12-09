@@ -1,6 +1,6 @@
 [DOCUMENT]
 TITLE: EdgeForesight — Software Requirements: Portable Core
-VERSION: 0.2 (draft for review)
+VERSION: 0.3 (draft for review)
 
 [GRAMMAR]
 ELEMENTS:
@@ -220,7 +220,7 @@ TITLE: Acquisition and features
 
 [REQUIREMENT]
 UID: SW-ACQ-001
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Sample collection
 STATEMENT: >>>
@@ -234,7 +234,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-ACQ-002
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Sequence check
 STATEMENT: >>>
@@ -246,7 +246,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-ACQ-003
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Buffer overflow
 STATEMENT: >>>
@@ -261,7 +261,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-ACQ-004
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Windowing
 STATEMENT: >>>
@@ -306,7 +306,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-ACQ-007
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Window timestamp
 STATEMENT: >>>

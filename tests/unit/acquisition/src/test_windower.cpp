@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <span>
+#include <type_traits>
 
 #include <zephyr/ztest.h>
 
@@ -42,6 +43,10 @@ namespace
 {
 
 constexpr std::uint32_t kFrequencyHz = 1'000;
+
+// Owns no data but a reference to the ring buffer and its reading state: not copyable.
+static_assert(!std::is_copy_constructible_v<Windower>);
+static_assert(!std::is_copy_assignable_v<Windower>);
 
 /// Ring buffer of the firmware size; too large for a test stack.
 SampleRing ring;
@@ -321,4 +326,40 @@ ZTEST(windower, test_no_window_after_stop)
     zassert_equal(next(windower, 8, info, ready), Status::Ok);
 
     zassert_false(ready);
+}
+
+/// @relation(SW-ACQ-004, scope=function)
+ZTEST(windower, test_running_follows_start_and_stop)
+{
+    Windower windower{ring};
+    zassert_false(windower.running());
+
+    zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 0us), Status::Ok);
+    zassert_true(windower.running());
+
+    windower.stop();
+    zassert_false(windower.running());
+}
+
+/// @relation(SW-ACQ-007, scope=function)
+ZTEST(windower, test_restart_takes_a_new_time_reference)
+{
+    Windower windower{ring};
+    zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 1s), Status::Ok);
+    zassert_true(push_consecutive(10'000, 8, true));
+    WindowInfo info{};
+    bool ready = false;
+    zassert_equal(next(windower, 8, info, ready), Status::Ok);
+    zassert_true(ready);
+    windower.stop();
+
+    // New run: new origin, numbering starting again from 0.
+    zassert_equal(windower.start({.length = 8, .hop = 8}, kFrequencyHz, 2s), Status::Ok);
+    zassert_true(push_consecutive(0, 8, true));
+    zassert_equal(next(windower, 8, info, ready), Status::Ok);
+
+    zassert_true(ready);
+    zassert_equal(info.first_seq, 0U);
+    zassert_equal(info.end_us, 2'000'000U + (8U * 1'000U),
+                  "the reference of the previous run was kept");
 }

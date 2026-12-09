@@ -7,6 +7,10 @@
  * @file sample_collector.hpp
  * @brief Reads the sensor port, checks the sequence numbers and fills the ring
  * buffer.
+ *
+ * @relation(SW-ACQ-001, scope=file)
+ * @relation(SW-ACQ-002, scope=file)
+ * @relation(SW-ACQ-003, scope=file)
  */
 
 #ifndef CORE_SAMPLE_COLLECTOR_HPP
@@ -23,33 +27,65 @@
 namespace ef::core
 {
 
-/// Producer side of the acquisition: the only one to push into the ring buffer.
+/**
+ * @brief Producer side of the acquisition: the only one to push into the ring
+ * buffer.
+ *
+ * Passive: does nothing between calls. Not copyable; the sensor, the ring buffer
+ * and the module log must outlive it.
+ */
 class SampleCollector
 {
   public:
     static constexpr std::size_t kReadBatch = 32;         ///< Samples asked per read.
     static constexpr std::size_t kMaxReadsPerCollect = 8; ///< Reads per collect() at most.
 
+    /// @param sensor Sensor port, started and read. @param ring Ring buffer it pushes into.
+    /// @param log Log of the acquisition module.
     SampleCollector(Sensor& sensor, SampleRing& ring, ModuleLog& log);
     SampleCollector(const SampleCollector&) = delete;
     SampleCollector& operator=(const SampleCollector&) = delete;
 
+    /**
+     * @brief Starts the sensor; the next sample received becomes the reference
+     * of the sequence check.
+     * @retval Ok Started.
+     * @retval InvalidArgument Already started.
+     * @return Otherwise, the status of the sensor start; nothing changed.
+     */
     Status start(SensorConfig config);
+
+    /**
+     * @brief Stops the sensor. Can be called again: Ok when already stopped.
+     * @return The status of the sensor stop; stopped in any case.
+     */
     Status stop();
+
+    /**
+     * @brief Reads at most kMaxReadsPerCollect batches of kReadBatch samples,
+     * checks their numbers and pushes them, or drops and counts them when the
+     * ring buffer is full. Reading stops early once the sensor is drained.
+     * @retval Ok Read done, or not started (nothing read).
+     * @return Otherwise, the status of the failed read: counted, fault raised.
+     */
     Status collect();
+
+    /// @return Health counters, cumulative since construction.
     [[nodiscard]] CollectorCounters counters() const;
+
+    /// @return State of the sensor.
     [[nodiscard]] SensorFault fault() const;
 
   private:
-    Sensor& sensor_;
-    SampleRing& ring_;
-    ModuleLog& log_;
-    bool running_{false};
-    CollectorCounters counters_{};
-    SensorFault fault_{SensorFault::None};
-    uint32_t last_received_seq_num_{0};
-    bool first_sample_arrived_{false};
-    bool overflowing_{false};
+    Sensor& sensor_;                         ///< Not owned.
+    SampleRing& ring_;                       ///< Not owned; pushed into only.
+    ModuleLog& log_;                         ///< Not owned.
+    bool running_{false};                    ///< Between a successful start() and stop().
+    CollectorCounters counters_{};           ///< Cumulative since construction.
+    SensorFault fault_{SensorFault::None};   ///< State of the sensor.
+    std::uint32_t last_received_seq_num_{0}; ///< Number of the last sample received.
+    bool first_sample_arrived_{false};       ///< False until the reference of this run.
+    bool overflowing_{false};                ///< Inside an overflow episode.
 };
 
 } // namespace ef::core

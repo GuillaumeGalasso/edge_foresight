@@ -9,6 +9,8 @@
  *        name of its module and the right severity.
  */
 
+#include <type_traits>
+
 #include <zephyr/ztest.h>
 
 #include "core/module_log.hpp"
@@ -20,6 +22,10 @@ using ef::core::LogModule;
 using ef::core::module_name;
 using ef::core::ModuleLog;
 using ef::test::FakeLog;
+
+// Holds a reference to the log port: not copyable.
+static_assert(!std::is_copy_constructible_v<ModuleLog>);
+static_assert(!std::is_copy_assignable_v<ModuleLog>);
 
 ZTEST_SUITE(module_log, nullptr, nullptr, nullptr, nullptr, nullptr);
 

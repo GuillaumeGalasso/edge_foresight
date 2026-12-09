@@ -1,54 +1,84 @@
+/*
+ * Copyright (c) 2026 Guillaume Galasso
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file acquisition_types.hpp
+ * @brief Sizes, configuration, counters and window information of the
+ * acquisition.
+ *
+ * @relation(SW-ACQ-004, scope=file)
+ */
+
 #ifndef CORE_ACQUISITION_TYPES_HPP
 #define CORE_ACQUISITION_TYPES_HPP
 
-#include "buffered_sample.hpp"
+#include <cstddef>
+#include <cstdint>
+
+#include "core/buffered_sample.hpp"
+#include "core/ring_buffer.hpp"
 #include "ports/sensor.hpp"
-#include "ring_buffer.hpp"
 
 namespace ef::core
 {
 
+/// Entries of the sample ring buffer (about 4 s at 1 kHz).
 inline constexpr std::size_t kRingCapacity = 4096;
-inline constexpr std::size_t kMaxWindowLength = 2048;
-// static_assert : kRingCapacity >= 2 * kMaxWindowLength
 
+/// Largest window length accepted at start.
+inline constexpr std::size_t kMaxWindowLength = 2048;
+
+// The concurrency note requires room for two windows of the largest length.
+static_assert(kRingCapacity >= 2 * kMaxWindowLength,
+              "the ring buffer must hold two windows of the largest length");
+
+/// Ring buffer between the sample collector and the windower.
 using SampleRing = RingBuffer<BufferedSample, kRingCapacity>;
 
+/// State of the sensor, as seen by the collector.
 enum class SensorFault : std::uint8_t
 {
-    None,
-    IoError,
-    Silent
+    None,    ///< Samples arrive.
+    IoError, ///< The last read failed.
+    Silent   ///< No sample for too long (planned).
 };
 
+/// Health counters of the collector, cumulative since construction.
 struct CollectorCounters
 {
-    std::uint32_t sequence_gaps;  // échantillons manquants dans la numérotation
-    std::uint32_t overflow_drops; // échantillons jetés, mémoire pleine
-    std::uint32_t read_errors;    // lectures du capteur en échec
+    std::uint32_t sequence_gaps;  ///< Samples missing from the numbering (lost upstream).
+    std::uint32_t overflow_drops; ///< Samples dropped because the ring buffer was full.
+    std::uint32_t read_errors;    ///< Failed reads of the sensor.
 };
 
+/// Window shape, fixed at start.
 struct WindowConfig
 {
-    std::size_t length;
-    std::size_t hop;
+    std::size_t length; ///< Samples per window, 1 to kMaxWindowLength.
+    std::size_t hop;    ///< Samples between the starts of two windows, 1 to length.
 };
 
+/// Information delivered with each window.
 struct WindowInfo
 {
-    std::uint32_t first_seq;    // numéro du premier échantillon
-    std::uint32_t lost_samples; // échantillons manquants dans la fenêtre
-    std::uint64_t end_us;       // fin de la fenêtre, en µs (base : port Clock)
+    std::uint32_t first_seq;    ///< Sequence number of the first sample of the window.
+    std::uint32_t lost_samples; ///< Samples missing inside the window.
+    std::uint64_t end_us;       ///< End of the window, in µs, time base of the clock port.
+
+    /// @return True when samples are missing inside the window.
     [[nodiscard]] bool degraded() const
     {
         return lost_samples != 0;
     }
 };
 
+/// Configuration of Acquisition::start().
 struct AcquisitionConfig
 {
-    SensorConfig sensor;
-    WindowConfig window;
+    SensorConfig sensor; ///< Passed to the sensor port; its rate also times the windows.
+    WindowConfig window; ///< Window shape.
 };
 
 } // namespace ef::core

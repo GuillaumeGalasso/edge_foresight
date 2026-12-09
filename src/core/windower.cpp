@@ -1,17 +1,27 @@
-// TODO: logic of the ticket steps; these bodies only make the tests build.
+/*
+ * Copyright (c) 2026 Guillaume Galasso
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file windower.cpp
+ * @brief Windows: copy, lost samples, end time, release of the hop.
+ */
 
 #include "core/windower.hpp"
 
 namespace
 {
+/// 64 bits: the product with a number of periods must not overflow.
 constexpr std::uint64_t kMicrosecondsPerSecond = 1'000'000;
-};
+} // namespace
 
 namespace ef::core
 {
 
 Windower::Windower(SampleRing& ring) : ring_(ring) {}
 
+/// @relation(SW-ACQ-004, scope=function)
 Status Windower::start(WindowConfig config, std::uint32_t frequency_hz,
                        std::chrono::microseconds start_us)
 {
@@ -44,6 +54,8 @@ void Windower::stop()
     }
 }
 
+/// @relation(SW-ACQ-004, scope=function)
+/// @relation(SW-ACQ-007, scope=function)
 Status Windower::next_window(std::span<Sample> window, WindowInfo& info, bool& ready)
 {
     Status status = Status::IntegrityFailure;
@@ -70,28 +82,26 @@ Status Windower::next_window(std::span<Sample> window, WindowInfo& info, bool& r
             window[cpt] = to_sample(batch);
         }
 
-        // récupération du seq_num de référence au 1er passage après le start
+        // First window since start(): its first sample is the time reference.
         if (!reference_set_)
         {
             reference_set_ = true;
             reference_seq_num_ = window[0].seq_num;
         }
 
-        // remplissage information sur la fenêtre
-
-        //  récupération du 1er seq_num de la fenêtre
+        // Information of the window.
         info.first_seq = window[0].seq_num;
 
-        // lost samples
+        // Lost samples: span of the numbers minus the length, in 32 bits for the wrap.
         info.lost_samples =
             (window[config_.length - 1].seq_num - info.first_seq + 1) - config_.length;
 
-        // window end (time in us)
+        // End time: periods since the reference (32 bits for the wrap), then 64 bits.
         info.end_us = static_cast<std::uint64_t>(start_us_.count()) +
                       ((window[config_.length - 1].seq_num - reference_seq_num_ + 1) *
                        kMicrosecondsPerSecond / frequency_hz_);
 
-        // on retire les echantillons qui font l'overlap de la fenêtre
+        // Release the hop; the overlap stays for the next window.
         ring_.discard(config_.hop);
 
         ready = true;

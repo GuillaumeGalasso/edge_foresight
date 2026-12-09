@@ -1,20 +1,36 @@
+/*
+ * Copyright (c) 2026 Guillaume Galasso
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file buffered_sample.hpp
+ * @brief Entry of the sample ring buffer: a sample and its segment marker.
+ *
+ * @relation(SW-ACQ-001, scope=file)
+ */
+
 #ifndef CORE_BUFFERED_SAMPLE_HPP
 #define CORE_BUFFERED_SAMPLE_HPP
 
+#include <cstdint>
+
 #include "ports/sensor.hpp"
-#include <cstddef>
 
 namespace ef::core
 {
 
+/// The fields of Sample, flat, plus the segment marker, which fits in the padding.
 struct BufferedSample
 {
-    std::uint32_t seq_num;
-    std::int16_t accel_x_mg;
-    std::int16_t accel_y_mg;
-    std::int16_t accel_z_mg;
-    bool segment_start;
+    std::uint32_t seq_num;   ///< As in Sample.
+    std::int16_t accel_x_mg; ///< As in Sample.
+    std::int16_t accel_y_mg; ///< As in Sample.
+    std::int16_t accel_z_mg; ///< As in Sample.
+    bool segment_start;      ///< First sample of a segment: no window across it.
 };
+
+/// @return @p sample as a ring buffer entry, with its segment marker.
 [[nodiscard]] constexpr BufferedSample to_buffered(const Sample& sample, bool segment_start)
 {
     return BufferedSample{.seq_num = sample.seq_num,
@@ -24,6 +40,7 @@ struct BufferedSample
                           .segment_start = segment_start};
 }
 
+/// @return The sample of a ring buffer entry, without the marker.
 [[nodiscard]] constexpr Sample to_sample(const BufferedSample& entry)
 {
     return Sample{

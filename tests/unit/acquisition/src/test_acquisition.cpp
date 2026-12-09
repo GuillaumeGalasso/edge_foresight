@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <span>
+#include <type_traits>
 
 #include <zephyr/ztest.h>
 
@@ -44,6 +45,10 @@ using ef::core::WindowInfo;
 using ef::test::FakeClock;
 using ef::test::FakeLog;
 using ef::test::FakeSensor;
+
+// Owns the ring buffer and the parts wired to it: a copy would leave them pointing to the original.
+static_assert(!std::is_copy_constructible_v<Acquisition>);
+static_assert(!std::is_copy_assignable_v<Acquisition>);
 
 namespace
 {
@@ -183,6 +188,10 @@ ZTEST(acquisition, test_restart_drops_the_samples_of_the_previous_run)
     zassert_true(ready);
     zassert_equal(window[0].seq_num, 10'000U, "a sample of the previous run is in the window");
     zassert_false(info.degraded(), "the restart was counted as a loss");
+    // The first sample of the new run is the new reference: 1024 periods of 1 ms after the start.
+    zassert_equal(info.end_us,
+                  static_cast<std::uint64_t>(fake_clock.now_us().count()) + (1'024U * 1'000U),
+                  "the time reference of the previous run was kept");
 }
 
 /// @relation(SW-ACQ-003, scope=function)
