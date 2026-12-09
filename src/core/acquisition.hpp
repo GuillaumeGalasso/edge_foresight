@@ -44,9 +44,11 @@ class Acquisition
     [[nodiscard]] std::size_t high_watermark() const;
 
   private:
-    // TODO: tes membres privés. Ils sont construits dans l'ordre de leur
-    // déclaration : la mémoire circulaire doit être déclarée avant la collecte et
-    // le fenêtrage.
+    const Clock& clock_;
+    ModuleLog log_;
+    SampleRing ring_{};
+    SampleCollector collector_;
+    Windower window_;
 };
 
 } // namespace ef::core

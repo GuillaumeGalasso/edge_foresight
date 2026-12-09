@@ -36,6 +36,7 @@ class Windower
                  std::chrono::microseconds start_us);
     void stop();
     Status next_window(std::span<Sample> window, WindowInfo& info, bool& ready);
+    [[nodiscard]] bool running() const;
 
   private:
     SampleRing& ring_;

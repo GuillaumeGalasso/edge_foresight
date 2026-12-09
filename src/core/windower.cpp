@@ -28,6 +28,7 @@ Status Windower::start(WindowConfig config, std::uint32_t frequency_hz,
         frequency_hz_ = frequency_hz;
         start_us_ = start_us;
         running_ = true;
+        reference_set_ = false;
 
         status = Status::Ok;
     }
@@ -97,6 +98,11 @@ Status Windower::next_window(std::span<Sample> window, WindowInfo& info, bool& r
         status = Status::Ok;
     }
     return status;
+}
+
+bool Windower::running() const
+{
+    return running_;
 }
 
 } // namespace ef::core
