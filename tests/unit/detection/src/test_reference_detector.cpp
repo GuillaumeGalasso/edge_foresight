@@ -173,3 +173,23 @@ ZTEST(reference_detector, test_works_through_the_detector_interface)
     zassert_equal(result.decision, Decision::Anomaly);
     zassert_equal(result.score, 3.0F);
 }
+
+/// @relation(SW-RES-001, scope=function)
+ZTEST(reference_detector, test_type_is_reference)
+{
+    const ReferenceDetector detector;
+
+    zassert_equal(detector.type(), ef::DetectorType::Reference);
+}
+
+/// @relation(SW-RES-001, scope=function)
+ZTEST(reference_detector, test_model_version_is_zero)
+{
+    const ReferenceDetector detector;
+
+    const ef::ModelVersion version = detector.model_version();
+
+    zassert_equal(version.major, 0U);
+    zassert_equal(version.minor, 0U);
+    zassert_equal(version.patch, 0U);
+}

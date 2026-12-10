@@ -5,6 +5,8 @@
 # with the RTOS services.
 
 add_library(ef_adapters_zephyr STATIC
+  console_format.cpp
+  console_transport.cpp
   zephyr_clock.cpp
   zephyr_log.cpp
 )

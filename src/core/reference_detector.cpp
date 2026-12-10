@@ -56,4 +56,16 @@ Status ReferenceDetector::detect(const FeatureVector& features, DetectorResult& 
     return status;
 }
 
+// TODO: ton code (ticket 10, step 1). These bodies only make the tests build.
+
+DetectorType ReferenceDetector::type() const
+{
+    return DetectorType::Ml;
+}
+
+ModelVersion ReferenceDetector::model_version() const
+{
+    return ModelVersion{.major = 9, .minor = 9, .patch = 9};
+}
+
 } // namespace ef::core

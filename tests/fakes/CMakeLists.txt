@@ -11,6 +11,7 @@ add_library(ef_fakes STATIC
   fake_clock.cpp
   fake_log.cpp
   fake_sensor.cpp
+  fake_transport.cpp
 )
 
 # Ports and core build rules; also links ef_ports, so it is not repeated here.

@@ -44,6 +44,12 @@ class ReferenceDetector final : public Detector
     /// @copydoc Detector::detect
     Status detect(const FeatureVector& features, DetectorResult& result) override;
 
+    /// @return DetectorType::Reference.
+    [[nodiscard]] DetectorType type() const override;
+
+    /// @return {0, 0, 0}: no model.
+    [[nodiscard]] ModelVersion model_version() const override;
+
   private:
     float threshold_mg_{};             ///< Last threshold accepted, in mg.
     bool threshold_configured_{false}; ///< True once configure() succeeded.

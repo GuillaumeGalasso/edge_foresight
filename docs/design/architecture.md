@@ -12,9 +12,9 @@
 
 **v0.7 — 2026-12-10**
 
-Features and detection designed:
+Features, detection and results designed:
 
-- §5.2: placeholder feature set, detector interface and reference detector, with a link to the detection design note
+- §5.2: placeholder feature set, detector interface and reference detector, results and console transport, with a link to the detection design note
 
 **v0.6 — 2026-12-03**
 
@@ -330,12 +330,12 @@ Adapters use the generic RTOS APIs and contain no board-specific code. What diff
 | `acquisition` | Sample collector (reads the sensor port, checks the sequence, counts losses) feeding a ring buffer, read by the windower (overlapping, timestamped windows); one facade starts and stops the three. Design: [acquisition note](notes/acquisition.md) | SYS-FUNC-001…003, SYS-FUNC-006, SYS-PERF-001 |
 | `features` | Feature vector per window, versioned feature set. Design: [detection note](notes/detection.md) | SYS-FUNC-004 |
 | `detectors` | Common detector interface, reference detector (deterministic threshold, for integration tests), ML detector over the inference port, baseline spectral detector. Design: [detection note](notes/detection.md) | SYS-FUNC-010…014 |
-| `results` | Detection record | SYS-FUNC-013 |
+| `results` | Detection record built from the window, the result and the detector; published through the transport port. Design: [detection note](notes/detection.md) | SYS-FUNC-013 |
 | `health` | Counters, module status, state, metrics; feeds diagnostics and the health message | SYS-OPS-002, SYS-FUNC-021 |
 | Diagnostics | Commands exposing version, state and counters, development configuration only | SYS-OPS-003 |
 | Sensor adapters | Replay from file with fault injection, hardware accelerometer | SYS-FUNC-001, 002, 006 |
 | Inference adapters | Load and run the model on the CPU or the NPU, report execution time | SYS-FUNC-011, 014 |
-| Transport adapters | Console, robotics middleware, secured link | SYS-FUNC-020…022, SYS-SEC-015, 019 |
+| Transport adapters | Console (one parseable line per record, bounded queues dropping the oldest), robotics middleware, secured link | SYS-FUNC-020…022, SYS-SEC-015, 019 |
 | Model store | Locate, verify and activate model artifacts | SYS-ML-009, SYS-FUNC-031, 033, SYS-SEC-012 |
 
 ### 5.3 Port contracts
