@@ -1,6 +1,6 @@
 [DOCUMENT]
 TITLE: EdgeForesight — Software Requirements: Portable Core
-VERSION: 0.3 (draft for review)
+VERSION: 0.4 (draft for review)
 
 [GRAMMAR]
 ELEMENTS:
@@ -321,7 +321,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-FEAT-001
-STATUS: Draft
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Feature extraction
 STATEMENT: >>>
@@ -341,7 +341,7 @@ TITLE: Detection and results
 
 [REQUIREMENT]
 UID: SW-DET-001
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Detector interface
 STATEMENT: >>>
@@ -355,7 +355,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-DET-002
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Reference detector
 STATEMENT: >>>

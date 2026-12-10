@@ -45,8 +45,8 @@ class ReferenceDetector final : public Detector
     Status detect(const FeatureVector& features, DetectorResult& result) override;
 
   private:
-    float threshold_mg_{};
-    bool threshold_configured{false};
+    float threshold_mg_{};             ///< Last threshold accepted, in mg.
+    bool threshold_configured_{false}; ///< True once configure() succeeded.
 };
 
 } // namespace ef::core

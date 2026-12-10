@@ -36,4 +36,5 @@ flowchart TB
 
 - **Deterministic threshold**: score = highest vibration RMS of the three axes ÷ threshold. One axis above the threshold is enough: a fault often shows on one axis only.
 - **Use**: integration tests of the whole chain before the ML and baseline detectors exist (SW-DET-002), and fallback while no model is loaded. Selected by the configuration of the application.
+- **Detector type**: `DetectorType::Reference` in the detection record (`ports/detection.hpp`), so that a record never claims to come from a detector that did not run; the model version is meaningless, as for the baseline.
 - **Configuration**: threshold in mg, a finite number above 0; refused otherwise, previous value kept. Not configured until then: `detect()` refuses.
