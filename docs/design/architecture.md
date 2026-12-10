@@ -10,6 +10,12 @@
 
 ### Revision history <!-- omit from toc -->
 
+**v0.7 — 2026-12-10**
+
+Features and detection designed:
+
+- §5.2: placeholder feature set, detector interface and reference detector, with a link to the detection design note
+
 **v0.6 — 2026-12-03**
 
 Acquisition component designed:
@@ -322,8 +328,8 @@ Adapters use the generic RTOS APIs and contain no board-specific code. What diff
 |---|---|---|
 | `app` | Start-up sequence, state machine, thread creation, configuration | SYS-FUNC-005, SYS-FUNC-006 |
 | `acquisition` | Sample collector (reads the sensor port, checks the sequence, counts losses) feeding a ring buffer, read by the windower (overlapping, timestamped windows); one facade starts and stops the three. Design: [acquisition note](notes/acquisition.md) | SYS-FUNC-001…003, SYS-FUNC-006, SYS-PERF-001 |
-| `features` | Feature vector per window, versioned feature set | SYS-FUNC-004 |
-| `detectors` | Common detector interface, ML detector over the inference port, baseline spectral detector | SYS-FUNC-010…014 |
+| `features` | Feature vector per window, versioned feature set. Design: [detection note](notes/detection.md) | SYS-FUNC-004 |
+| `detectors` | Common detector interface, reference detector (deterministic threshold, for integration tests), ML detector over the inference port, baseline spectral detector. Design: [detection note](notes/detection.md) | SYS-FUNC-010…014 |
 | `results` | Detection record | SYS-FUNC-013 |
 | `health` | Counters, module status, state, metrics; feeds diagnostics and the health message | SYS-OPS-002, SYS-FUNC-021 |
 | Diagnostics | Commands exposing version, state and counters, development configuration only | SYS-OPS-003 |

@@ -39,6 +39,8 @@ add_library(ef_core STATIC
   sample_collector.cpp
   windower.cpp
   acquisition.cpp
+  features.cpp
+  reference_detector.cpp
 )
 ef_core_build_rules(ef_core)
 

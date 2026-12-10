@@ -33,8 +33,9 @@ enum class Decision : std::uint8_t
 /// Algorithm that produced the decision.
 enum class DetectorType : std::uint8_t
 {
-    Ml,       ///< Machine-learning model.
-    Baseline, ///< Classical spectral detector, without learning.
+    Ml,        ///< Machine-learning model.
+    Baseline,  ///< Classical spectral detector, without learning.
+    Reference, ///< Deterministic threshold detector, for integration tests (SW-DET-002).
 };
 
 /// Result of the analysis of one window.
@@ -46,7 +47,8 @@ struct Detection
                                  ///< Not a probability.
     DetectorType detector;       ///< Algorithm that produced the decision.
     Decision decision;           ///< Verdict on the window.
-    ModelVersion model_version;  ///< Version of the model used; meaningless for the baseline.
+    ModelVersion model_version;  ///< Version of the model used; meaningless for the baseline
+                                 ///< and the reference detectors.
 };
 
 // Fields are ordered by decreasing alignment: the only padding allowed is at

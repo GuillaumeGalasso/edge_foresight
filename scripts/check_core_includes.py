@@ -21,6 +21,7 @@ APPROVED_STD_HEADERS = {
     "atomic",
     "bit",
     "chrono",
+    "cmath",
     "cstddef",
     "cstdint",
     "limits",
