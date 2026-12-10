@@ -45,7 +45,8 @@ class ReferenceDetector final : public Detector
     Status detect(const FeatureVector& features, DetectorResult& result) override;
 
   private:
-    // TODO: tes membres privés.
+    float threshold_mg_{};
+    bool threshold_configured{false};
 };
 
 } // namespace ef::core
