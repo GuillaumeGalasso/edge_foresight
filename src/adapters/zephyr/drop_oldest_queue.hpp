@@ -43,8 +43,20 @@ template <typename T, std::size_t Capacity> class DropOldestQueue
      */
     bool push(const T& item)
     {
-        // TODO: ton code (ticket 10, step 3).
-        return false;
+        bool res = false;
+
+        if (size() == Capacity)
+        {
+            older_idx_ = (older_idx_ + 1) % Capacity;
+            count_--;
+            res = true;
+        }
+
+        const std::size_t idx = (older_idx_ + count_) % Capacity;
+        queue_[idx] = item;
+        count_++;
+
+        return res;
     }
 
     /**
@@ -54,15 +66,24 @@ template <typename T, std::size_t Capacity> class DropOldestQueue
      */
     bool pop(T& item)
     {
-        // TODO: ton code (ticket 10, step 3).
-        return false;
+        bool res = false;
+
+        if (size() != 0)
+        {
+            item = queue_[older_idx_];
+            older_idx_ = (older_idx_ + 1) % Capacity;
+            count_--;
+            res = true;
+        }
+
+        return res;
     }
 
     /// @return Number of items held.
     [[nodiscard]] std::size_t size() const
     {
         // TODO: ton code (ticket 10, step 3).
-        return 0;
+        return count_;
     }
 
     /// @return Capacity.
@@ -72,7 +93,9 @@ template <typename T, std::size_t Capacity> class DropOldestQueue
     }
 
   private:
-    // TODO: tes membres privés.
+    std::size_t older_idx_{};
+    std::size_t count_{};
+    std::array<T, Capacity> queue_{};
 };
 
 } // namespace ef::adapter::zephyr
