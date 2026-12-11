@@ -47,8 +47,8 @@ template <typename T, std::size_t Capacity> class DropOldestQueue
 
         if (size() == Capacity)
         {
-            older_idx_ = (older_idx_ + 1) % Capacity;
-            count_--;
+            T dropped{};
+            pop(dropped);
             res = true;
         }
 
