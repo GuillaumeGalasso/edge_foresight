@@ -58,7 +58,8 @@ class Results
     [[nodiscard]] std::uint32_t dropped_count() const;
 
   private:
-    // TODO: tes membres privés.
+    Transport& transport_;
+    std::uint32_t published_count_{};
 };
 
 } // namespace ef::core

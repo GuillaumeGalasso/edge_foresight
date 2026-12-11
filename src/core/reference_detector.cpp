@@ -60,12 +60,12 @@ Status ReferenceDetector::detect(const FeatureVector& features, DetectorResult& 
 
 DetectorType ReferenceDetector::type() const
 {
-    return DetectorType::Ml;
+    return DetectorType::Reference;
 }
 
 ModelVersion ReferenceDetector::model_version() const
 {
-    return ModelVersion{.major = 9, .minor = 9, .patch = 9};
+    return ModelVersion{.major = 0, .minor = 0, .patch = 0};
 }
 
 } // namespace ef::core
