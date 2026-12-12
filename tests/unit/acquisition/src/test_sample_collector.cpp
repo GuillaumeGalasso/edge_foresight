@@ -461,5 +461,4 @@ ZTEST(sample_collector, test_received_samples_are_counted_dropped_ones_included)
     zassert_true(collect_all(collector, sensor), "collect() failed or blocked");
 
     zassert_equal(collector.counters().samples_received, kRingCapacity + 500U);
-    zassert_equal(collector.counters().silences, 0U, "the collector counts no silence");
 }

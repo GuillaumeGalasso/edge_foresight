@@ -210,7 +210,7 @@ ZTEST(acquisition, test_counters_fault_and_high_watermark_are_exposed)
     zassert_equal(acquisition.collect(), Status::IoError);
 
     zassert_equal(acquisition.fault(), SensorFault::IoError);
-    zassert_true(acquisition.counters().read_errors >= 1U);
+    zassert_true(acquisition.counters().collector.read_errors >= 1U);
     zassert_true(acquisition.high_watermark() >= 100U);
 }
 

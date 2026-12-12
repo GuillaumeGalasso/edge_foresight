@@ -93,6 +93,9 @@ Status SampleCollector::collect()
             }
             else
             {
+                // Increment the received samples counter
+                counters_.samples_received += nb_samples_read;
+
                 if (fault_ != SensorFault::None)
                 {
                     fault_ = SensorFault::None;
