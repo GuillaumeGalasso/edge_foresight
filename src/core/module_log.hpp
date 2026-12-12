@@ -24,7 +24,8 @@ namespace ef::core
 /// Modules of the core that log.
 enum class LogModule : std::uint8_t
 {
-    Acquisition
+    Acquisition,
+    App
 };
 
 /// @return Name of @p module, as it appears in the log.
@@ -34,6 +35,8 @@ enum class LogModule : std::uint8_t
     {
         case LogModule::Acquisition:
             return "acquisition";
+        case LogModule::App:
+            return "app";
     }
     return "unknown";
 }

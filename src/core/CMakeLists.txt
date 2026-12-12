@@ -42,6 +42,8 @@ add_library(ef_core STATIC
   features.cpp
   reference_detector.cpp
   results.cpp
+  state_machine.cpp
+  application.cpp
 )
 ef_core_build_rules(ef_core)
 

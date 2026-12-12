@@ -34,6 +34,11 @@ ZTEST(module_log, test_acquisition_module_is_named_acquisition)
     zassert_true(module_name(LogModule::Acquisition) == "acquisition");
 }
 
+ZTEST(module_log, test_app_module_is_named_app)
+{
+    zassert_true(module_name(LogModule::App) == "app");
+}
+
 ZTEST(module_log, test_messages_carry_the_module_name_and_text)
 {
     FakeLog log;

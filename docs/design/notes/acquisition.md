@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft — sample collector, ring buffer, windower and facade implemented; sensor silence, segments and window step change designed, planned for a later milestone (see [roadmap](../../../ROADMAP.md)) |
+| **Status** | Draft — sample collector, ring buffer, windower, facade and sensor silence implemented; segments and window step change designed, planned for a later milestone (see [roadmap](../../../ROADMAP.md)) |
 | **Requirements** | SW-ACQ-001 to SW-ACQ-007; SYS-FUNC-001…003, SYS-FUNC-006, SYS-PERF-001 |
 | **Architecture** | [Components](../architecture.md#52-components), [concurrency note](concurrency.md) |
 
@@ -107,7 +107,7 @@ One writer per item; everyone else reads only.
 
 ## 8. Later milestone (designed, not implemented)
 
-- **Sensor silence** (SW-ACQ-006): no sample for a configurable number of sample periods (10 to 10 000, default 100; above the collection period, or false alarms), timer started at `start()`. Same handling as a read failure, with cause "silence"; not counted during a read failure. The log of the return gives the duration of the silence.
+- **Sensor silence** (SW-ACQ-006): no sample for a configurable number of sample periods (at least 1; choose it above the collection period, or false alarms; 100 in the application), timer started at `start()` and at each sample. Detected by the facade, which owns the clock: the collector counts the samples received, the facade compares that count between two `collect()` calls. Reported by `fault()` as `Silent`, before a read failure: a sensor that keeps failing is silent after the time-out. One warning and one count per episode, one info when samples come back. The application turns it into the Fault state (application note).
 - **Segments**: after a silence, a read failure or a step back, the next sample becomes a new reference, marked `segment_start` in the ring buffer. The windower never forms a window across a segment start: it drops the samples before it and starts again there. The marker travels with the data, so the windower learns of the break without calling the collector. Each segment needs its own time origin, for example through a small ring buffer of origins.
 - **Window step change** (SW-ACQ-005): pending value applied when the current window is released; invalid value refused, current one kept. A step larger than N skips samples: a "to skip" count consumed as they arrive, not counted as losses; a segment start inside the skipped zone cancels the skip.
 - **Log rate limiting**: first event, then a summary at most once per second.

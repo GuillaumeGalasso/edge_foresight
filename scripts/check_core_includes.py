@@ -24,6 +24,7 @@ APPROVED_STD_HEADERS = {
     "cmath",
     "cstddef",
     "cstdint",
+    "cstdio",
     "limits",
     "optional",
     "span",

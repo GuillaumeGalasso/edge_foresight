@@ -51,6 +51,8 @@ struct CollectorCounters
     std::uint32_t sequence_gaps;  ///< Samples missing from the numbering (lost upstream).
     std::uint32_t overflow_drops; ///< Samples dropped because the ring buffer was full.
     std::uint32_t read_errors;    ///< Failed reads of the sensor.
+    std::uint32_t samples_received; ///< Samples delivered by the sensor, dropped ones included.
+    std::uint32_t silences;         ///< Silence episodes; counted by the acquisition, not the collector.
 };
 
 /// Window shape, fixed at start.
@@ -79,6 +81,8 @@ struct AcquisitionConfig
 {
     SensorConfig sensor; ///< Passed to the sensor port; its rate also times the windows.
     WindowConfig window; ///< Window shape.
+    std::uint32_t silence_periods; ///< Sample periods without any sample before the sensor is
+                                   ///< reported silent; at least 1.
 };
 
 } // namespace ef::core
