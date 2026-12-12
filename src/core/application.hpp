@@ -19,7 +19,10 @@
 
 #include <cstdint>
 
+#include "core/acquisition.hpp"
 #include "core/acquisition_types.hpp"
+#include "core/reference_detector.hpp"
+#include "core/results.hpp"
 #include "core/state_machine.hpp"
 #include "ports/clock.hpp"
 #include "ports/health.hpp"
@@ -27,6 +30,7 @@
 #include "ports/sensor.hpp"
 #include "ports/status.hpp"
 #include "ports/transport.hpp"
+#include "state_machine.hpp"
 
 namespace ef::core
 {
@@ -106,7 +110,13 @@ class Application
     [[nodiscard]] std::uint32_t windows_processed() const;
 
   private:
-    // TODO: tes membres privés.
+    Acquisition acquisition_;
+    ReferenceDetector detector_{};
+    Results results_;
+    ModuleLog log_;
+    StateMachine state_machine_;
+    ApplicationConfig config_{};
+    std::uint32_t windows_processed_count_{};
 };
 
 } // namespace ef::core
