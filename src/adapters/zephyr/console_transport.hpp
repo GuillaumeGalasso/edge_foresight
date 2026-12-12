@@ -67,7 +67,10 @@ class ConsoleTransport final : public Transport
     void flush();
 
   private:
-    // TODO: tes membres privés.
+    DropOldestQueue<Detection, kDetectionQueueCapacity> detection_queue_{};
+    DropOldestQueue<Health, kHealthQueueCapacity> health_queue_{};
+    uint32_t detection_dropped_count_{};
+    uint32_t health_dropped_count_{};
 };
 
 } // namespace ef::adapter::zephyr
