@@ -3,7 +3,8 @@
 #
 # Tests of the Zephyr adapters, on the real RTOS services of native_sim: the
 # clock contract suite on the clock adapter, and the log adapter output and
-# drop counting.
+# drop counting, the drop-oldest queue, the console lines and the console
+# transport.
 
 cmake_minimum_required(VERSION 3.28.0)
 
@@ -11,6 +12,9 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(unit_adapters_zephyr)
 
 target_sources(app PRIVATE
+  src/test_console_format.cpp
+  src/test_console_transport.cpp
+  src/test_drop_oldest_queue.cpp
   src/test_zephyr_clock.cpp
   src/test_zephyr_log.cpp
 )

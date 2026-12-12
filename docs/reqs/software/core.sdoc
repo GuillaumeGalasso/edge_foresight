@@ -1,6 +1,6 @@
 [DOCUMENT]
 TITLE: EdgeForesight — Software Requirements: Portable Core
-VERSION: 0.4 (draft for review)
+VERSION: 0.5 (draft for review)
 
 [GRAMMAR]
 ELEMENTS:
@@ -370,7 +370,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-RES-001
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Detection record
 STATEMENT: >>>
@@ -382,7 +382,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-RES-002
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Publication of results
 STATEMENT: >>>

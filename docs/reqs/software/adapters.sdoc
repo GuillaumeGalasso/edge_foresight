@@ -1,6 +1,6 @@
 [DOCUMENT]
 TITLE: EdgeForesight — Software Requirements: Simulation and Development Adapters
-VERSION: 0.3 (draft for review)
+VERSION: 0.4 (draft for review)
 
 [GRAMMAR]
 ELEMENTS:
@@ -124,7 +124,7 @@ TITLE: Console transport adapter
 
 [REQUIREMENT]
 UID: SW-TCON-001
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Console output
 STATEMENT: >>>

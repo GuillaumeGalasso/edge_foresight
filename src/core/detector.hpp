@@ -9,6 +9,7 @@
  * and an anomaly score out.
  *
  * @relation(SW-DET-001, scope=file)
+ * @relation(SW-RES-001, scope=file)
  */
 
 #ifndef CORE_DETECTOR_HPP
@@ -16,6 +17,7 @@
 
 #include "core/features.hpp"
 #include "ports/detection.hpp"
+#include "ports/model_version.hpp"
 #include "ports/status.hpp"
 
 namespace ef::core
@@ -49,6 +51,12 @@ class Detector
      * @retval InvalidArgument The detector is not configured.
      */
     virtual Status detect(const FeatureVector& features, DetectorResult& result) = 0;
+
+    /// @return Kind of detector, written in each detection record.
+    [[nodiscard]] virtual DetectorType type() const = 0;
+
+    /// @return Version of the model in use; {0, 0, 0} for a detector without a model.
+    [[nodiscard]] virtual ModelVersion model_version() const = 0;
 
   protected:
     Detector() = default;
