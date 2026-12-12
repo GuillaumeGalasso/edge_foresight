@@ -83,7 +83,10 @@ class StateMachine
     [[nodiscard]] std::uint32_t state_changes() const;
 
   private:
-    // TODO: tes membres privés.
+    ef::OperatingState state_{ef::OperatingState::Initializing};
+    ef::core::StateEvent last_event_{ef::core::StateEvent::PowerOn};
+    std::uint32_t state_changes_count_{0};
+    ModuleLog& log_;
 };
 
 /// @return Name of @p state in the log ("Initializing", "Running", "Degraded", "Fault").
