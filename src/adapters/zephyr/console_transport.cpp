@@ -17,6 +17,18 @@
 
 // TODO: ton code (ticket 10, step 5). These bodies only make the tests build.
 
+namespace
+{
+
+enum class ItemToFormat : std::uint8_t
+{
+    None,
+    Detection,
+    Health,
+};
+
+} // namespace
+
 namespace ef::adapter::zephyr
 {
 
@@ -70,35 +82,35 @@ std::uint32_t ConsoleTransport::dropped_count() const
 bool ConsoleTransport::next_line(std::span<char> line)
 {
     bool res = false;
+    Health health_item{};
+    Detection detection_item{};
+    ItemToFormat item_to_format = ItemToFormat::None;
 
-    const unsigned int key = irq_lock();
-    std::size_t length{};
-
-    if ((line.size() >= kMaxLineLength) &&
-        ((health_queue_.size() != 0) || (detection_queue_.size() != 0)))
+    if (line.size() >= kMaxLineLength)
     {
-        if (health_queue_.size() != 0)
+        const unsigned int key = irq_lock();
+        if (health_queue_.pop(health_item))
         {
-            // pop a health item in first
-            Health health_item{};
-            res = health_queue_.pop(health_item);
-            length = format_health(health_item, line);
+            item_to_format = ItemToFormat::Health;
         }
-        else
+        else if (detection_queue_.pop(detection_item))
         {
-            // pop a detection item otherwise
-            Detection detection_item{};
-            res = detection_queue_.pop(detection_item);
-            length = format_detection(detection_item, line);
+            item_to_format = ItemToFormat::Detection;
         }
+        irq_unlock(key);
 
-        if (length == 0)
+        switch (item_to_format)
         {
-            res = false;
+            case ItemToFormat::Health:
+                res = (format_health(health_item, line) > 0);
+                break;
+            case ItemToFormat::Detection:
+                res = (format_detection(detection_item, line) > 0);
+                break;
+            case ItemToFormat::None:
+                break;
         }
     }
-
-    irq_unlock(key);
 
     return res;
 }
