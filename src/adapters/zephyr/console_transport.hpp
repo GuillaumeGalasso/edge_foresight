@@ -58,7 +58,7 @@ class ConsoleTransport final : public Transport
 
     /**
      * @brief Takes the next queued record, health first, and writes it as a line.
-     * @param line Buffer of at least kMaxLineLength characters.
+     * @param line Buffer of at least kLineBufferSize characters.
      * @return False when nothing is queued, or @p line is too small (nothing taken).
      */
     [[nodiscard]] bool next_line(std::span<char> line);
@@ -67,10 +67,11 @@ class ConsoleTransport final : public Transport
     void flush();
 
   private:
-    DropOldestQueue<Detection, kDetectionQueueCapacity> detection_queue_{};
-    DropOldestQueue<Health, kHealthQueueCapacity> health_queue_{};
-    uint32_t detection_dropped_count_{};
-    uint32_t health_dropped_count_{};
+    // Shared between the producers and the consumer: accessed with the interrupts locked only.
+    DropOldestQueue<Detection, kDetectionQueueCapacity> detection_queue_{}; ///< Detections waiting.
+    DropOldestQueue<Health, kHealthQueueCapacity> health_queue_{}; ///< Health records waiting.
+    std::uint32_t detection_dropped_count_{}; ///< Detections dropped; saturates.
+    std::uint32_t health_dropped_count_{};    ///< Health records dropped; saturates.
 };
 
 } // namespace ef::adapter::zephyr

@@ -8,18 +8,21 @@
  * @brief Console transport.
  */
 
+#include "adapters/zephyr/console_transport.hpp"
+
+#include <array>
+#include <cstdint>
 #include <limits>
 
-#include "adapters/zephyr/console_transport.hpp"
-#include "console_format.hpp"
+#include <zephyr/irq.h>
+#include <zephyr/sys/printk.h>
 
-#include "zephyr/irq.h"
-
-// TODO: ton code (ticket 10, step 5). These bodies only make the tests build.
+#include "adapters/zephyr/console_format.hpp"
 
 namespace
 {
 
+/// Record taken out of the queues by next_line().
 enum class ItemToFormat : std::uint8_t
 {
     None,
@@ -32,6 +35,7 @@ enum class ItemToFormat : std::uint8_t
 namespace ef::adapter::zephyr
 {
 
+/// @relation(SW-TRN-001, scope=function)
 void ConsoleTransport::publish(const Health& system_health_status)
 {
     const unsigned int key = irq_lock();
@@ -45,6 +49,7 @@ void ConsoleTransport::publish(const Health& system_health_status)
     irq_unlock(key);
 }
 
+/// @relation(SW-TRN-001, scope=function)
 void ConsoleTransport::publish(const Detection& detection_status)
 {
     const unsigned int key = irq_lock();
@@ -58,11 +63,13 @@ void ConsoleTransport::publish(const Detection& detection_status)
     irq_unlock(key);
 }
 
+/// @relation(SW-TRN-002, scope=function)
 bool ConsoleTransport::connected() const
 {
     return true;
 }
 
+/// @relation(SW-TRN-001, scope=function)
 std::uint32_t ConsoleTransport::dropped_count() const
 {
     const unsigned int key = irq_lock();
@@ -79,6 +86,7 @@ std::uint32_t ConsoleTransport::dropped_count() const
     return count;
 }
 
+/// @relation(SW-TCON-001, scope=function)
 bool ConsoleTransport::next_line(std::span<char> line)
 {
     bool res = false;
@@ -86,8 +94,9 @@ bool ConsoleTransport::next_line(std::span<char> line)
     Detection detection_item{};
     ItemToFormat item_to_format = ItemToFormat::None;
 
-    if (line.size() >= kMaxLineLength)
+    if (line.size() >= kLineBufferSize)
     {
+        // Only the removal is locked; the line is formatted from the local copy.
         const unsigned int key = irq_lock();
         if (health_queue_.pop(health_item))
         {
@@ -115,9 +124,10 @@ bool ConsoleTransport::next_line(std::span<char> line)
     return res;
 }
 
+/// @relation(SW-TCON-001, scope=function)
 void ConsoleTransport::flush()
 {
-    std::array<char, kMaxLineLength> line{};
+    std::array<char, kLineBufferSize> line{};
     bool res = false;
 
     do

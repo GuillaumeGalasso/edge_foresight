@@ -47,8 +47,9 @@ template <typename T, std::size_t Capacity> class DropOldestQueue
 
         if (size() == Capacity)
         {
+            // Reuses pop(): the oldest leaves, the push below is then the normal case.
             T dropped{};
-            pop(dropped);
+            (void)pop(dropped);
             res = true;
         }
 
@@ -82,7 +83,6 @@ template <typename T, std::size_t Capacity> class DropOldestQueue
     /// @return Number of items held.
     [[nodiscard]] std::size_t size() const
     {
-        // TODO: ton code (ticket 10, step 3).
         return count_;
     }
 
@@ -93,9 +93,9 @@ template <typename T, std::size_t Capacity> class DropOldestQueue
     }
 
   private:
-    std::size_t older_idx_{};
-    std::size_t count_{};
-    std::array<T, Capacity> queue_{};
+    std::size_t older_idx_{};         ///< Slot of the oldest item.
+    std::size_t count_{};             ///< Items held, 0 to Capacity.
+    std::array<T, Capacity> queue_{}; ///< Storage, used as a ring.
 };
 
 } // namespace ef::adapter::zephyr

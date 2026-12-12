@@ -58,8 +58,8 @@ class Results
     [[nodiscard]] std::uint32_t dropped_count() const;
 
   private:
-    Transport& transport_;
-    std::uint32_t published_count_{};
+    Transport& transport_;            ///< Not owned.
+    std::uint32_t published_count_{}; ///< Records passed to the transport; saturates.
 };
 
 } // namespace ef::core

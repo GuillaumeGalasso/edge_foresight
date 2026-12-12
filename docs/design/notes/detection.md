@@ -51,6 +51,7 @@ flowchart TB
 The transport adapter used in simulation and on the board until the robotics middleware: one line per record, easy to parse by a script.
 
 - **Lines**: `detection …` and `health …`, then `key=value` fields separated by spaces. The score is written in thousandths (`score_milli`), an integer: no floating-point formatting, which is costly on the target and differs between C libraries.
-- **Queues**: one bounded queue per record type; when full, the oldest record is dropped and counted (SW-TRN-001). Health records come out first, so that a burst of detections never delays them.
+- **Queues**: one bounded queue per record type, a fixed array used as a ring (index of the oldest item and number of items, O(1) for both operations); when full, the oldest record is dropped and counted (SW-TRN-001): the push first takes out the oldest item, then adds the new one as usual. Health records come out first, so that a burst of detections never delays them.
 - **Threads**: producers in any thread (processing, health); one consumer, the communication thread, which takes the lines and prints them. The queues are protected by locking the interrupts around one copy: a few hundred cycles, never a wait. This adapter cannot use the lock-free ring buffer of the acquisition: there are several producers, and the producer must remove the oldest item.
-- **Drop count**: atomic, read by any thread; never decreases.
+- **Drop count**: one counter per queue, incremented in the same critical section as the push, both read under the lock and added with saturation; never decreases. Two counters tell which kind of record was lost.
+- **Line buffer**: the consumer passes a buffer of at least `kLineBufferSize` characters, the longest line; a smaller one is refused before anything is taken out, so that no record is lost.

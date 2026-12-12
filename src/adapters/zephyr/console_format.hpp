@@ -23,8 +23,8 @@
 namespace ef::adapter::zephyr
 {
 
-/// Size of a line buffer that holds any record, terminating '\0' included.
-inline constexpr std::size_t kMaxLineLength = 400;
+/// Smallest line buffer that holds any record: the longest line, terminating '\0' included.
+inline constexpr std::size_t kLineBufferSize = 400;
 
 /**
  * @brief Writes a detection record as one line, without line feed:

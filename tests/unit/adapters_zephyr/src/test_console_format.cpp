@@ -28,12 +28,12 @@ using ef::Health;
 using ef::OperatingState;
 using ef::adapter::zephyr::format_detection;
 using ef::adapter::zephyr::format_health;
-using ef::adapter::zephyr::kMaxLineLength;
+using ef::adapter::zephyr::kLineBufferSize;
 
 namespace
 {
 
-std::array<char, kMaxLineLength> line;
+std::array<char, kLineBufferSize> line;
 
 /// Detection record of the examples of the header.
 Detection detection(Decision decision, float score, DetectorType detector)
@@ -61,8 +61,8 @@ ZTEST(console_format, test_detection_line)
     const std::size_t length =
         format_detection(detection(Decision::Anomaly, 2.5F, DetectorType::Reference), line);
 
-    constexpr std::string_view kExpected{
-        "detection end_us=1024000 decision=anomaly score_milli=2500 detector=reference model=0.0.0"};
+    constexpr std::string_view kExpected{"detection end_us=1024000 decision=anomaly "
+                                         "score_milli=2500 detector=reference model=0.0.0"};
     zassert_true(text() == kExpected, "got: %s", line.data());
     zassert_equal(length, kExpected.size());
 }
@@ -103,22 +103,30 @@ ZTEST(console_format, test_huge_score_saturates)
 }
 
 /// @relation(SW-TCON-001, scope=function)
+ZTEST(console_format, test_score_just_above_the_limit_saturates)
+{
+    // 4294967.5 x 1000 rounds to 4294967296.0F, one above the largest uint32_t: converting it
+    // to an integer is undefined behaviour, so it must saturate before the conversion.
+    (void)format_detection(detection(Decision::Anomaly, 4294967.5F, DetectorType::Ml), line);
+
+    zassert_true(text().find(" score_milli=4294967295 ") != std::string_view::npos, "got: %s",
+                 line.data());
+}
+
+/// @relation(SW-TCON-001, scope=function)
 ZTEST(console_format, test_health_line)
 {
-    const Health record{.uptime_us = 5'000'000,
-                        .activity = {.samples_acquired = 5'000,
-                                     .samples_lost = 1,
-                                     .windows_processed = 9,
-                                     .detections_published = 8,
-                                     .log_messages_dropped = 2,
-                                     .publications_dropped = 3},
-                        .errors = {.sensor = 4,
-                                   .acquisition = 5,
-                                   .detector = 6,
-                                   .transport = 7,
-                                   .log = 8},
-                        .model_version = {.major = 1, .minor = 2, .patch = 3},
-                        .state = OperatingState::Running};
+    const Health record{
+        .uptime_us = 5'000'000,
+        .activity = {.samples_acquired = 5'000,
+                     .samples_lost = 1,
+                     .windows_processed = 9,
+                     .detections_published = 8,
+                     .log_messages_dropped = 2,
+                     .publications_dropped = 3},
+        .errors = {.sensor = 4, .acquisition = 5, .detector = 6, .transport = 7, .log = 8},
+        .model_version = {.major = 1, .minor = 2, .patch = 3},
+        .state = OperatingState::Running};
 
     const std::size_t length = format_health(record, line);
 
@@ -162,8 +170,8 @@ ZTEST(console_format, test_longest_health_line_fits)
 
     const std::size_t length = format_health(record, line);
 
-    zassert_true(length > 0U, "the longest health line does not fit in kMaxLineLength");
-    zassert_true(length < kMaxLineLength);
+    zassert_true(length > 0U, "the longest health line does not fit in kLineBufferSize");
+    zassert_true(length < kLineBufferSize);
 }
 
 /// @relation(SW-TCON-001, scope=function)

@@ -11,13 +11,13 @@
 
 #include "core/results.hpp"
 
-// TODO: ton code (ticket 10, step 2). These bodies only make the tests build.
-
 namespace ef::core
 {
 
 Results::Results(Transport& transport) : transport_(transport) {}
 
+/// @relation(SW-RES-001, scope=function)
+/// @relation(SW-RES-002, scope=function)
 void Results::publish(const WindowInfo& info, const DetectorResult& result,
                       const Detector& detector)
 {
@@ -35,11 +35,13 @@ void Results::publish(const WindowInfo& info, const DetectorResult& result,
     }
 }
 
+/// @relation(SW-RES-002, scope=function)
 std::uint32_t Results::published_count() const
 {
     return published_count_;
 }
 
+/// @relation(SW-RES-002, scope=function)
 std::uint32_t Results::dropped_count() const
 {
     return transport_.dropped_count();

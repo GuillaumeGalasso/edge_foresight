@@ -27,7 +27,7 @@ using ef::DetectorType;
 using ef::Health;
 using ef::OperatingState;
 using ef::adapter::zephyr::ConsoleTransport;
-using ef::adapter::zephyr::kMaxLineLength;
+using ef::adapter::zephyr::kLineBufferSize;
 
 // Owns its queues: not copyable (the port already forbids it).
 static_assert(!std::is_copy_constructible_v<ConsoleTransport>);
@@ -35,7 +35,7 @@ static_assert(!std::is_copy_constructible_v<ConsoleTransport>);
 namespace
 {
 
-std::array<char, kMaxLineLength> line;
+std::array<char, kLineBufferSize> line;
 
 /// Detection record ending at @p end_us.
 Detection detection(std::uint64_t end_us)

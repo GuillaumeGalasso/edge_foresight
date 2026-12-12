@@ -27,7 +27,7 @@ namespace
 {
 
 /// Longest "<module>: <message>" line handed to the RTOS; longer lines are truncated.
-constexpr std::size_t kMaxLineLength = 160;
+constexpr std::size_t kLineBufferSize = 160;
 
 /// Messages dropped by the logging service since start-up.
 std::atomic<std::uint32_t> log_dropped_messages{0};
@@ -63,7 +63,7 @@ void ZephyrLog::log(Severity severity, std::string_view module, std::string_view
 {
     // The views need not be null-terminated: format them with a bounded length
     // into a null-terminated line, which the deferred logging service can copy.
-    std::array<char, kMaxLineLength> line{};
+    std::array<char, kLineBufferSize> line{};
     std::snprintf(line.data(), line.size(), "%.*s: %.*s", static_cast<int>(module.size()),
                   module.data(), static_cast<int>(message.size()), message.data());
 

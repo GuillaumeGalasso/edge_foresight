@@ -8,21 +8,25 @@
  * @brief Text lines of the console transport.
  */
 
-#include <cmath>
-#include <cstdio>
-
 #include "adapters/zephyr/console_format.hpp"
-#include "core/detector.hpp"
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <limits>
+
+#include "ports/detection.hpp"
 #include "ports/health.hpp"
 
 namespace
 {
 
+/// @return Name of @p decision in the console lines.
 const char* decision_name(ef::Decision decision)
 {
     const char* string = "unknown";
 
-    // No default: the compiler reports any severity left unhandled.
+    // No default: the compiler reports any value left unhandled.
     switch (decision)
     {
         case ef::Decision::Anomaly:
@@ -37,11 +41,12 @@ const char* decision_name(ef::Decision decision)
     return string;
 }
 
+/// @return Name of @p detector in the console lines.
 const char* detector_name(ef::DetectorType detector)
 {
     const char* string = "unknown";
 
-    // No default: the compiler reports any severity left unhandled.
+    // No default: the compiler reports any value left unhandled.
     switch (detector)
     {
         case ef::DetectorType::Baseline:
@@ -60,11 +65,12 @@ const char* detector_name(ef::DetectorType detector)
     return string;
 }
 
+/// @return Name of @p state in the console lines.
 const char* state_name(ef::OperatingState state)
 {
     const char* string = "unknown";
 
-    // No default: the compiler reports any severity left unhandled.
+    // No default: the compiler reports any value left unhandled.
     switch (state)
     {
         case ef::OperatingState::Degraded:
@@ -87,13 +93,13 @@ const char* state_name(ef::OperatingState state)
     return string;
 }
 
-// multiplie, arrondit, sature, convertit
+/// @return @p score x 1000, rounded to the nearest, saturating at the largest uint32_t.
 std::uint32_t score_milli(float score)
 {
     const float score_milli = std::round(score * 1000);
     std::uint32_t result = std::numeric_limits<std::uint32_t>::max();
 
-    if ((score_milli) <= std::numeric_limits<std::uint32_t>::max())
+    if ((score_milli) < std::numeric_limits<std::uint32_t>::max())
     {
         result = static_cast<std::uint32_t>(score_milli);
     }
@@ -106,6 +112,7 @@ std::uint32_t score_milli(float score)
 namespace ef::adapter::zephyr
 {
 
+/// @relation(SW-TCON-001, scope=function)
 std::size_t format_detection(const Detection& record, std::span<char> line)
 {
     std::size_t length = 0;
@@ -132,6 +139,7 @@ std::size_t format_detection(const Detection& record, std::span<char> line)
     return length;
 }
 
+/// @relation(SW-TCON-001, scope=function)
 std::size_t format_health(const Health& record, std::span<char> line)
 {
     std::size_t length = 0;
