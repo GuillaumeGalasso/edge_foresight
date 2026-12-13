@@ -12,15 +12,69 @@
  */
 
 #include <zephyr/app_version.h>
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/toolchain.h>
 
-// TODO: ton code (ticket 11, step 5): build the adapters and the application, start it, then
-// loop on step() and flush(). See TICKET.md.
+#include "adapters/replay/recording.hpp"
+#include "adapters/replay/replay_sensor.hpp"
+#include "adapters/zephyr/console_transport.hpp"
+#include "adapters/zephyr/zephyr_clock.hpp"
+#include "adapters/zephyr/zephyr_log.hpp"
+#include "core/application.hpp"
+#include "ports/sensor.hpp"
+#include "recordings/anomaly.hpp"
+#include "recordings/normal.hpp"
+
+using namespace ef;
+
+constexpr std::uint16_t kSampleRateHz = 1000;
+constexpr std::uint8_t kRangeG = 2;
+constexpr float kThresholdMg = 20.0F;
+constexpr std::uint16_t kWindowLength = 1024;
+constexpr std::uint16_t kWindowHop = 512;
+constexpr std::uint8_t kSilencePeriods = 100;
+
+constexpr core::ApplicationConfig kAppConfig = {
+    .acquisition = {.sensor = SensorConfig{.frequency_hz = kSampleRateHz, .range_g = kRangeG},
+                    .window = {.length = kWindowLength, .hop = kWindowHop},
+                    .silence_periods = kSilencePeriods},
+    .threshold_mg = kThresholdMg};
+
+adapter::zephyr::ZephyrClock system_clock;
+adapter::zephyr::ZephyrLog system_log;
+adapter::zephyr::ConsoleTransport system_transport;
+
+adapter::replay::ReplaySensor replay_sensor{
+    system_clock,
+    recordings::kNormal,
+    {adapter::replay::AtEnd::Restart, adapter::replay::Fault::None, 0}};
+
+core::Application app{replay_sensor, system_clock, system_log, system_transport};
+
+LOG_MODULE_REGISTER(main);
 
 int main(void)
 {
     printk("Edge Foresight %s (%s) %s on %s.\n", APP_VERSION_STRING, STRINGIFY(APP_BUILD_VERSION),
            CONFIG_EF_BUILD_CONFIG_NAME, CONFIG_BOARD_TARGET);
+
+    Status status = app.start(kAppConfig);
+
+    if (status == Status::Ok)
+    {
+        while (true)
+        {
+            app.step();
+            system_transport.flush();
+            k_msleep(10);
+        }
+    }
+    else
+    {
+        LOG_ERR("start failed: %d", static_cast<int>(status));
+    }
+
     return 0;
 }
