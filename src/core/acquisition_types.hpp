@@ -42,7 +42,7 @@ enum class SensorFault : std::uint8_t
 {
     None,    ///< Samples arrive.
     IoError, ///< The last read failed.
-    Silent   ///< No sample for too long (planned).
+    Silent   ///< No sample for longer than the silence time-out (set by the acquisition).
 };
 
 /// Health counters of the collector, cumulative since construction.
@@ -51,6 +51,17 @@ struct CollectorCounters
     std::uint32_t sequence_gaps;  ///< Samples missing from the numbering (lost upstream).
     std::uint32_t overflow_drops; ///< Samples dropped because the ring buffer was full.
     std::uint32_t read_errors;    ///< Failed reads of the sensor.
+    /// Samples delivered by the sensor, dropped ones included. Wraps around (about 50 days at
+    /// 1 kHz), never saturates: the acquisition compares two values with != to see activity.
+    std::uint32_t samples_received;
+};
+
+/// Health counters of the acquisition, cumulative since construction: those of the collector,
+/// plus those that only the acquisition sees.
+struct AcquisitionCounters
+{
+    CollectorCounters collector; ///< Counted by the collector, returned as they are.
+    std::uint32_t silences;      ///< Silence episodes, detected by the acquisition (clock).
 };
 
 /// Window shape, fixed at start.
@@ -77,8 +88,10 @@ struct WindowInfo
 /// Configuration of Acquisition::start().
 struct AcquisitionConfig
 {
-    SensorConfig sensor; ///< Passed to the sensor port; its rate also times the windows.
-    WindowConfig window; ///< Window shape.
+    SensorConfig sensor;           ///< Passed to the sensor port; its rate also times the windows.
+    WindowConfig window;           ///< Window shape.
+    std::uint32_t silence_periods; ///< Sample periods without any sample before the sensor is
+                                   ///< reported silent; at least 1.
 };
 
 } // namespace ef::core

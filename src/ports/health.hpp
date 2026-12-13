@@ -21,18 +21,10 @@
 #include <cstdint>
 
 #include "model_version.hpp"
+#include "operating_state.hpp"
 
 namespace ef
 {
-
-/// Operating state of the device as a whole.
-enum class OperatingState : std::uint8_t
-{
-    Initializing, ///< Start-up in progress; no detection yet.
-    Running,      ///< Nominal operation.
-    Degraded,     ///< Detection continues with reduced capability (e.g. baseline detector only).
-    Fault,        ///< Detection stopped; diagnostics remain available.
-};
 
 /**
  * @brief Counters of what the device did since start.

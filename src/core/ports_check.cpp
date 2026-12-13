@@ -26,6 +26,7 @@
 #include "ports/health.hpp"
 #include "ports/log.hpp"
 #include "ports/model_version.hpp"
+#include "ports/operating_state.hpp"
 #include "ports/sensor.hpp"
 #include "ports/status.hpp"
 #include "ports/transport.hpp"

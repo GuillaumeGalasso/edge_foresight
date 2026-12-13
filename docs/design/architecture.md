@@ -10,6 +10,12 @@
 
 ### Revision history <!-- omit from toc -->
 
+**v0.8 — 2026-12-12**
+
+Application designed:
+
+- §5.2: application, state machine and composition root, with a link to the application design note
+
 **v0.7 — 2026-12-10**
 
 Features, detection and results designed:
@@ -326,7 +332,7 @@ Adapters use the generic RTOS APIs and contain no board-specific code. What diff
 
 | Component | Responsibility | Requirements |
 |---|---|---|
-| `app` | Start-up sequence, state machine, thread creation, configuration | SYS-FUNC-005, SYS-FUNC-006 |
+| `app` | Start-up sequence, state machine, thread creation, configuration. Design: [application note](notes/application.md) | SYS-FUNC-005, SYS-FUNC-006 |
 | `acquisition` | Sample collector (reads the sensor port, checks the sequence, counts losses) feeding a ring buffer, read by the windower (overlapping, timestamped windows); one facade starts and stops the three. Design: [acquisition note](notes/acquisition.md) | SYS-FUNC-001…003, SYS-FUNC-006, SYS-PERF-001 |
 | `features` | Feature vector per window, versioned feature set. Design: [detection note](notes/detection.md) | SYS-FUNC-004 |
 | `detectors` | Common detector interface, reference detector (deterministic threshold, for integration tests), ML detector over the inference port, baseline spectral detector. Design: [detection note](notes/detection.md) | SYS-FUNC-010…014 |

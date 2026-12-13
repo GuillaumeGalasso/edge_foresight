@@ -10,11 +10,8 @@
 
 #include "core/windower.hpp"
 
-namespace
-{
-/// 64 bits: the product with a number of periods must not overflow.
-constexpr std::uint64_t kMicrosecondsPerSecond = 1'000'000;
-} // namespace
+#include <chrono>
+#include <cstdint>
 
 namespace ef::core
 {
@@ -96,10 +93,12 @@ Status Windower::next_window(std::span<Sample> window, WindowInfo& info, bool& r
         info.lost_samples =
             (window[config_.length - 1].seq_num - info.first_seq + 1) - config_.length;
 
-        // End time: periods since the reference (32 bits for the wrap), then 64 bits.
-        info.end_us = static_cast<std::uint64_t>(start_us_.count()) +
-                      ((window[config_.length - 1].seq_num - reference_seq_num_ + 1) *
-                       kMicrosecondsPerSecond / frequency_hz_);
+        // End time: periods since the reference, in 32 bits for the wrap; the
+        // duration is then 64 bits (seconds converted before the division).
+        const std::uint32_t periods = window[config_.length - 1].seq_num - reference_seq_num_ + 1;
+        const std::chrono::microseconds elapsed =
+            std::chrono::microseconds{std::chrono::seconds{periods}} / frequency_hz_;
+        info.end_us = static_cast<std::uint64_t>((start_us_ + elapsed).count());
 
         // Release the hop; the overlap stays for the next window.
         ring_.discard(config_.hop);

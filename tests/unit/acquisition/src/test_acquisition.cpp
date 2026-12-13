@@ -54,8 +54,11 @@ namespace
 {
 
 constexpr SensorConfig kSensorConfig{.frequency_hz = 1'000, .range_g = 2};
-constexpr AcquisitionConfig kConfig{.sensor = kSensorConfig,
-                                    .window = {.length = 1'024, .hop = 512}};
+constexpr AcquisitionConfig kConfig{
+    .sensor = kSensorConfig, .window = {.length = 1'024, .hop = 512}, .silence_periods = 100};
+
+/// Silence time-out of kConfig: 100 periods of 1 ms.
+constexpr std::chrono::microseconds kSilence{100'000};
 
 FakeSensor sensor;
 FakeClock fake_clock;
@@ -149,6 +152,8 @@ ZTEST(acquisition, test_stop_stops_the_sensor_and_can_be_repeated)
 ZTEST(acquisition, test_sensor_samples_come_out_as_overlapping_timestamped_windows)
 {
     zassert_equal(fake_clock.advance(5s), Status::Ok);
+    // The clock is shared by the tests: take the origin as it is, not as 5 s.
+    const auto origin_us = static_cast<std::uint64_t>(fake_clock.now_us().count());
     load_consecutive(0, 2'048);
     zassert_equal(acquisition.start(kConfig), Status::Ok);
     collect_all();
@@ -164,7 +169,7 @@ ZTEST(acquisition, test_sensor_samples_come_out_as_overlapping_timestamped_windo
         zassert_equal(window[0].seq_num, first);
         zassert_false(info.degraded());
         // The window ends with sample first + 1023: first + 1024 periods of 1 ms after the start.
-        zassert_equal(info.end_us, 5'000'000U + ((first + 1'024U) * 1'000U));
+        zassert_equal(info.end_us, origin_us + ((first + 1'024U) * 1'000U));
     }
     zassert_equal(acquisition.next_window(window, info, ready), Status::Ok);
     zassert_false(ready);
@@ -205,7 +210,7 @@ ZTEST(acquisition, test_counters_fault_and_high_watermark_are_exposed)
     zassert_equal(acquisition.collect(), Status::IoError);
 
     zassert_equal(acquisition.fault(), SensorFault::IoError);
-    zassert_true(acquisition.counters().read_errors >= 1U);
+    zassert_true(acquisition.counters().collector.read_errors >= 1U);
     zassert_true(acquisition.high_watermark() >= 100U);
 }
 
@@ -216,4 +221,109 @@ ZTEST(acquisition, test_messages_are_logged_under_the_acquisition_module)
     zassert_true(fake_log.total() >= 1U, "start not logged");
     zassert_true(fake_log.last_module() == "acquisition");
     zassert_equal(fake_log.last_severity(), Severity::Info);
+}
+
+/// @relation(SW-ACQ-006, scope=function)
+ZTEST(acquisition, test_invalid_silence_time_out_is_refused_before_the_sensor_starts)
+{
+    AcquisitionConfig config = kConfig;
+    config.silence_periods = 0;
+
+    zassert_equal(acquisition.start(config), Status::InvalidArgument);
+
+    zassert_false(sensor.started(), "the sensor was started for an invalid configuration");
+    zassert_false(acquisition.running());
+}
+
+/// @relation(SW-ACQ-006, scope=function)
+ZTEST(acquisition, test_short_pause_is_not_a_silence)
+{
+    load_consecutive(0, 100);
+    zassert_equal(acquisition.start(kConfig), Status::Ok);
+    collect_all();
+    const std::uint32_t before = acquisition.counters().silences;
+
+    zassert_equal(fake_clock.advance(kSilence - std::chrono::microseconds{1}), Status::Ok);
+    (void)acquisition.collect();
+
+    zassert_equal(acquisition.fault(), SensorFault::None);
+    zassert_equal(acquisition.counters().silences, before);
+}
+
+/// @relation(SW-ACQ-006, scope=function)
+ZTEST(acquisition, test_no_sample_for_the_time_out_is_a_silence)
+{
+    load_consecutive(0, 100);
+    zassert_equal(acquisition.start(kConfig), Status::Ok);
+    collect_all();
+    fake_log.clear();
+    // Cumulative since construction: the acquisition is shared by the tests.
+    const std::uint32_t before = acquisition.counters().silences;
+
+    zassert_equal(fake_clock.advance(kSilence), Status::Ok);
+    (void)acquisition.collect();
+
+    zassert_equal(acquisition.fault(), SensorFault::Silent);
+    zassert_equal(acquisition.counters().silences, before + 1U);
+    zassert_equal(fake_log.count(Severity::Warning), 1U, "the silence was not logged as a warning");
+
+    // Still silent: neither counted nor logged again.
+    zassert_equal(fake_clock.advance(kSilence), Status::Ok);
+    (void)acquisition.collect();
+    zassert_equal(acquisition.counters().silences, before + 1U, "one episode counted twice");
+    zassert_equal(fake_log.total(), 1U, "logged at every collect()");
+}
+
+/// @relation(SW-ACQ-006, scope=function)
+ZTEST(acquisition, test_silence_is_counted_from_the_start)
+{
+    load_consecutive(0, 0);
+    zassert_equal(acquisition.start(kConfig), Status::Ok);
+
+    zassert_equal(fake_clock.advance(kSilence), Status::Ok);
+    (void)acquisition.collect();
+
+    zassert_equal(acquisition.fault(), SensorFault::Silent, "a sensor silent from the start");
+}
+
+/// @relation(SW-ACQ-006, scope=function)
+ZTEST(acquisition, test_samples_again_end_the_silence)
+{
+    load_consecutive(0, 100);
+    zassert_equal(acquisition.start(kConfig), Status::Ok);
+    collect_all();
+    const std::uint32_t before = acquisition.counters().silences;
+    zassert_equal(fake_clock.advance(kSilence), Status::Ok);
+    (void)acquisition.collect();
+    zassert_equal(acquisition.fault(), SensorFault::Silent);
+    fake_log.clear();
+
+    load_consecutive(100, 10);
+    (void)acquisition.collect();
+
+    zassert_equal(acquisition.fault(), SensorFault::None);
+    zassert_equal(fake_log.count(Severity::Info), 1U, "the end of the silence was not logged");
+
+    // A new silence is a new episode.
+    zassert_equal(fake_clock.advance(kSilence), Status::Ok);
+    (void)acquisition.collect();
+    zassert_equal(acquisition.counters().silences, before + 2U);
+}
+
+/// @relation(SW-ACQ-006, scope=function)
+ZTEST(acquisition, test_restart_forgets_the_silence)
+{
+    load_consecutive(0, 0);
+    zassert_equal(acquisition.start(kConfig), Status::Ok);
+    zassert_equal(fake_clock.advance(kSilence), Status::Ok);
+    (void)acquisition.collect();
+    zassert_equal(acquisition.fault(), SensorFault::Silent);
+    zassert_equal(acquisition.stop(), Status::Ok);
+
+    load_consecutive(0, 0);
+    zassert_equal(acquisition.start(kConfig), Status::Ok);
+    (void)acquisition.collect();
+
+    zassert_equal(acquisition.fault(), SensorFault::None,
+                  "the silence of the previous run was kept");
 }

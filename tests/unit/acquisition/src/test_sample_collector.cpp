@@ -447,3 +447,18 @@ ZTEST(sample_collector, test_restart_takes_a_new_reference_and_keeps_the_counter
                   "counters reset, or a loss across the restart");
     zassert_true(ring.peek(3).segment_start, "no new segment after the restart");
 }
+
+/// @relation(SW-ACQ-001, scope=function)
+ZTEST(sample_collector, test_received_samples_are_counted_dropped_ones_included)
+{
+    FakeSensor sensor;
+    FakeLog log;
+    ModuleLog module_log{log, LogModule::Acquisition};
+    SampleCollector collector{sensor, ring, module_log};
+    sensor.load(consecutive(0, kRingCapacity + 500U));
+    zassert_equal(collector.start(kConfig), Status::Ok);
+
+    zassert_true(collect_all(collector, sensor), "collect() failed or blocked");
+
+    zassert_equal(collector.counters().samples_received, kRingCapacity + 500U);
+}

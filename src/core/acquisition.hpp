@@ -9,11 +9,13 @@
  * the ring buffer and the windower.
  *
  * @relation(SW-ACQ-004, scope=file)
+ * @relation(SW-ACQ-006, scope=file)
  */
 
 #ifndef CORE_ACQUISITION_HPP
 #define CORE_ACQUISITION_HPP
 
+#include <chrono>
 #include <cstddef>
 #include <span>
 
@@ -73,7 +75,7 @@ class Acquisition
     [[nodiscard]] bool running() const;
 
     /// @return Health counters of the collector.
-    [[nodiscard]] CollectorCounters counters() const;
+    [[nodiscard]] AcquisitionCounters counters() const;
 
     /// @return State of the sensor.
     [[nodiscard]] SensorFault fault() const;
@@ -88,6 +90,10 @@ class Acquisition
     SampleRing ring_{};         ///< Between the collector and the windower.
     SampleCollector collector_; ///< Producer: refers to ring_ and log_.
     Windower windower_;         ///< Consumer: refers to ring_.
+    std::chrono::microseconds last_received_sample_time_us_{0};
+    std::chrono::microseconds silence_threshold_us_{0};
+    std::uint32_t silence_periods_count_{};
+    bool silence_ongoing_{false};
 };
 
 } // namespace ef::core
