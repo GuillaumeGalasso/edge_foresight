@@ -115,8 +115,10 @@ class Application
     Results results_;
     ModuleLog log_;
     StateMachine state_machine_;
+    Transport& transport_;
     ApplicationConfig config_{};
     std::uint32_t windows_processed_count_{};
+    std::array<Sample, kMaxWindowLength> window_;
 };
 
 } // namespace ef::core

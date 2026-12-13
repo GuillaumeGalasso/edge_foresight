@@ -7,6 +7,7 @@
  * @file application.cpp
  * @brief Application: start-up, processing, operating states.
  */
+#include <limits>
 
 #include "core/application.hpp"
 
@@ -17,13 +18,48 @@ namespace ef::core
 
 Application::Application(Sensor& sensor, const Clock& clock, Log& log, Transport& transport)
     : acquisition_(sensor, clock, log), results_(transport), log_(log, LogModule::App),
-      state_machine_(log_)
+      state_machine_(log_), transport_(transport)
 {
 }
 
 Status Application::start(ApplicationConfig config)
 {
-    return Status::NotSupported;
+    Status status = Status::InvalidArgument;
+
+    if (state_machine_.state() == OperatingState::Initializing)
+    {
+        config_ = config;
+        status = acquisition_.start(config_.acquisition);
+        if (status == Status::Ok)
+        {
+            status = detector_.configure(config_.threshold_mg);
+            if (status == Status::Ok)
+            {
+                (void)state_machine_.handle(StateEvent::StartupSucceeded);
+
+                if (!transport_.connected())
+                {
+                    (void)state_machine_.handle(StateEvent::LinkLost);
+                }
+            }
+            else
+            {
+                (void)state_machine_.handle(StateEvent::InvalidConfiguration);
+                status = Status::InvalidArgument;
+                (void)acquisition_.stop();
+            }
+        }
+        else if (status == Status::InvalidArgument)
+        {
+            (void)state_machine_.handle(StateEvent::InvalidConfiguration);
+        }
+        else
+        {
+            (void)state_machine_.handle(StateEvent::SensorStartFailed);
+        }
+    }
+
+    return status;
 }
 
 void Application::step()
@@ -36,7 +72,8 @@ void Application::step()
         status = acquisition_.collect();
         if (status == Status::Ok)
         {
-            std::array<Sample, kMaxWindowLength> window;
+            const std::span<Sample> adjusted_window =
+                std::span<Sample>{window_}.first(config_.acquisition.window.length);
             WindowInfo window_info;
             bool window_ready = false;
             FeatureVector window_features{};
@@ -48,14 +85,23 @@ void Application::step()
             // 4. Pusblish decision
             do
             {
-                status = acquisition_.next_window(window, window_info, window_ready);
+                window_ = {0};
+                window_info = {0};
+                window_ready = false;
+                window_features = {0};
+                window_result = {
+                    .decision = Decision::Anomaly,
+                    .score = 0,
+                };
+
+                status = acquisition_.next_window(adjusted_window, window_info, window_ready);
 
                 if (window_ready)
                 {
                     // window is complete
 
                     // RMS processing on the received window
-                    status = compute_features(window, window_features);
+                    status = compute_features(adjusted_window, window_features);
 
                     // Get the associated score and decision
                     if (status == Status::Ok)
@@ -66,14 +112,31 @@ void Application::step()
                     // publish the detection status
                     if (status == Status::Ok)
                     {
+                        if (windows_processed_count_ < std::numeric_limits<std::uint32_t>::max())
+                        {
+                            windows_processed_count_++;
+                        }
                         results_.publish(window_info, window_result, detector_);
                     }
                 }
-            } while ((status == Status::Ok) && (window_ready));
+            } while (window_ready);
+        }
 
-            // Silent sensor handling
+        // Silent sensor handling
+        if (acquisition_.fault() == SensorFault::Silent)
+        {
+            (void)acquisition_.stop();
+            (void)state_machine_.handle(StateEvent::SensorSilent);
+        }
 
-            // Transport connection handling
+        // Transport connection handling
+        if (!transport_.connected() && state_machine_.state() == OperatingState::Running)
+        {
+            (void)state_machine_.handle(StateEvent::LinkLost);
+        }
+        else if (transport_.connected() && state_machine_.state() == OperatingState::Degraded)
+        {
+            (void)state_machine_.handle(StateEvent::LinkRestored);
         }
     }
 }
