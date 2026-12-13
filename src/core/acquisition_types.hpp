@@ -42,16 +42,18 @@ enum class SensorFault : std::uint8_t
 {
     None,    ///< Samples arrive.
     IoError, ///< The last read failed.
-    Silent   ///< No sample for too long (planned).
+    Silent   ///< No sample for longer than the silence time-out (set by the acquisition).
 };
 
 /// Health counters of the collector, cumulative since construction.
 struct CollectorCounters
 {
-    std::uint32_t sequence_gaps;    ///< Samples missing from the numbering (lost upstream).
-    std::uint32_t overflow_drops;   ///< Samples dropped because the ring buffer was full.
-    std::uint32_t read_errors;      ///< Failed reads of the sensor.
-    std::uint32_t samples_received; ///< Samples delivered by the sensor, dropped ones included.
+    std::uint32_t sequence_gaps;  ///< Samples missing from the numbering (lost upstream).
+    std::uint32_t overflow_drops; ///< Samples dropped because the ring buffer was full.
+    std::uint32_t read_errors;    ///< Failed reads of the sensor.
+    /// Samples delivered by the sensor, dropped ones included. Wraps around (about 50 days at
+    /// 1 kHz), never saturates: the acquisition compares two values with != to see activity.
+    std::uint32_t samples_received;
 };
 
 /// Health counters of the acquisition, cumulative since construction: those of the collector,

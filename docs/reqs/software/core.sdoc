@@ -66,6 +66,9 @@ TITLE: Start-up sequence
 STATEMENT: >>>
 At start-up, the application shall initialise, in this order, the log, the clock, the health component, the transport, the sensor and the detector, and shall then enter the Running, Degraded or Fault state according to the results.
 <<<
+COMMENT: >>>
+Partly implemented: log, clock and transport are built by the composition root before the application, which then starts the sensor and configures the detector, and enters Running, Degraded or Fault. The health component is added by its own ticket; the status stays Planned until then.
+<<<
 RELATIONS:
 - TYPE: Parent
   VALUE: SYS-FUNC-005
@@ -80,6 +83,7 @@ The application shall change its operating state only on the events defined in t
 <<<
 COMMENT: >>>
 Transitions are defined by the operating states diagram of the architecture.
+Partly implemented: initialisation result, link loss and recovery, sensor failure and recovery command. The NPU events come with the inference port, the reboot with the update flow; the status stays Planned until then.
 <<<
 RELATIONS:
 - TYPE: Parent
@@ -93,13 +97,16 @@ TITLE: Sensor failure at start-up
 STATEMENT: >>>
 If the sensor port fails to start, the application shall enter the Fault state, record the cause, and keep the diagnostic interface available.
 <<<
+COMMENT: >>>
+Partly implemented: Fault state and cause. The diagnostic interface comes with the shell; the status stays Planned until then.
+<<<
 RELATIONS:
 - TYPE: Parent
   VALUE: SYS-FUNC-006
 
 [REQUIREMENT]
 UID: SW-APP-004
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Sensor failure at run time
 STATEMENT: >>>
@@ -114,7 +121,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-APP-005
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Recovery command
 STATEMENT: >>>
@@ -126,7 +133,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-APP-006
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: State change reporting
 STATEMENT: >>>
@@ -291,7 +298,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-ACQ-006
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Sensor silence
 STATEMENT: >>>

@@ -9,6 +9,7 @@
  * reaction to the events that change the operating state.
  *
  * @relation(SW-APP-001, scope=file)
+ * @relation(SW-APP-002, scope=file)
  * @relation(SW-APP-003, scope=file)
  * @relation(SW-APP-004, scope=file)
  * @relation(SW-APP-005, scope=file)
@@ -17,6 +18,7 @@
 #ifndef CORE_APPLICATION_HPP
 #define CORE_APPLICATION_HPP
 
+#include <array>
 #include <cstdint>
 
 #include "core/acquisition.hpp"
@@ -25,12 +27,11 @@
 #include "core/results.hpp"
 #include "core/state_machine.hpp"
 #include "ports/clock.hpp"
-#include "ports/health.hpp"
 #include "ports/log.hpp"
+#include "ports/operating_state.hpp"
 #include "ports/sensor.hpp"
 #include "ports/status.hpp"
 #include "ports/transport.hpp"
-#include "state_machine.hpp"
 
 namespace ef::core
 {
@@ -110,14 +111,16 @@ class Application
     [[nodiscard]] std::uint32_t windows_processed() const;
 
   private:
-    Acquisition acquisition_;
-    ReferenceDetector detector_{};
-    Results results_;
-    ModuleLog log_;
-    StateMachine state_machine_;
-    Transport& transport_;
-    ApplicationConfig config_{};
-    std::uint32_t windows_processed_count_{};
+    // Declaration order is construction order: log_ before state_machine_, which keeps it.
+    Acquisition acquisition_;      ///< Sensor, ring buffer and windows.
+    ReferenceDetector detector_{}; ///< Configured with the threshold at start().
+    Results results_;              ///< Builds and publishes the detection records.
+    ModuleLog log_;                ///< Log of the app module, for the state machine.
+    StateMachine state_machine_;   ///< Operating state; every change goes through it.
+    Transport& transport_;         ///< Watched for the link (connected()).
+    ApplicationConfig config_{};   ///< Last configuration given to start(), for recover().
+    std::uint32_t windows_processed_count_{}; ///< Windows analysed and published; saturates.
+    /// Window buffer, sized for the longest window: lives with the object, not on a thread stack.
     std::array<Sample, kMaxWindowLength> window_;
 };
 

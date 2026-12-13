@@ -44,7 +44,7 @@ gantt
 
 ### M2 — AI on the NPU (April 2027)
 
-- **Device:** accelerometer adapter, windowing, features, sensor failure handling
+- **Device:** accelerometer adapter, windowing, features, sensor failure handling, counters robust to long uptimes (the 32-bit sample count wraps after about 50 days at 1 kHz)
 - **AI and MLOps:** dataset, ML and baseline detectors, inference on NPU and CPU, evaluation gate, model metadata
 - **Observability:** latency and energy per inference
 - **CI and quality:** model evaluation in CI

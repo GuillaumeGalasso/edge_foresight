@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft — start-up, sensor and link events; the inference events come with the inference port |
+| **Status** | Draft — implemented: start-up, processing step, sensor silence, link events, recovery, composition root; the inference events come with the inference port |
 | **Requirements** | SW-APP-001 … SW-APP-006, SW-ACQ-006; SYS-FUNC-005, SYS-FUNC-006 |
 | **Architecture** | [Operating states](../architecture.md#61-operating-states), [acquisition note](acquisition.md), [detection note](detection.md) |
 
@@ -53,12 +53,75 @@ One `step()`, in Running or Degraded only:
 
 Detection goes on in Degraded: only the link to the upper layer is missing, and the transport queues or drops the records.
 
+- A read failure does not end the step: it is counted by the acquisition, and the silence and link checks still run.
+- A window whose features or detection fail is neither published nor counted; the next window is processed.
+- Only the filled part of the window buffer goes to the features: the buffer is sized for the longest window (`kMaxWindowLength`), the window for its configured length.
+- `step()` returns nothing: the silence and the link are events of the system, handled here by a change of state, not errors of the call.
+
 ## 4. Sensor silence
 
 - Detected by the acquisition (SW-ACQ-006), which owns the clock and sees every sample: silent when no sample arrived during `silence_periods` sample periods, counted from the start and from the last sample. One warning and one count per episode, one info when samples come back.
-- The collector counts the samples received; the acquisition compares that count between two `collect()` calls. The silence takes precedence over a read error in `fault()`: a sensor that keeps failing is silent after the time-out.
+- The collector counts the samples received (wraps around, never saturates); the acquisition compares that count between two `collect()` calls, and returns its own counters (`AcquisitionCounters`: the counters of the collector, unchanged, plus the silences). The silence takes precedence over a read error in `fault()`: a sensor that keeps failing is silent after the time-out.
 - The application maps the silence to the Fault state (SW-APP-004), and stops the acquisition. Recovery restarts it.
 
 ## 5. Composition root
 
-`app/src/main.cpp` builds the adapters (Zephyr clock and log, console transport, replay sensor on a recording), the application, starts it, then loops: `step()`, `flush()` of the console transport, a short sleep. The threads of the concurrency note replace this loop later; the application does not change.
+`app/src/main.cpp` builds the adapters (Zephyr clock and log, console transport, replay sensor on a recording), the application, starts it, then loops: `step()`, `flush()` of the console transport, a short sleep. The threads of the concurrency note replace this loop later.
+
+- **Storage**: the objects are in static storage, never on the stack of `main`. The application holds the ring buffer (4096 samples) and the window buffer (2048 samples), about 72 KB with 12-byte samples, far above the stack of the main thread.
+- **Sleep of the loop**: 10 ms. One `collect()` reads at most 8 × 32 = 256 samples; a sleep longer than about 250 ms at 1 kHz makes the processing fall behind the sensor.
+- It is the only place that knows the concrete types (Zephyr adapters, replay, core): the rest of the code knows only the ports, so the replay is replaced by the accelerometer, or the console by the robotics transport, in this file only.
+
+## 6. Who owns what, who calls what
+
+```mermaid
+flowchart TB
+    main["main.cpp — composition root"]
+    subgraph core["Core"]
+        app["Application"]
+        sm["StateMachine"]
+        acq["Acquisition (facade)"]
+        col["SampleCollector"]
+        ring["Ring buffer"]
+        win["Windower"]
+        feat["compute_features()"]
+        det["ReferenceDetector"]
+        res["Results"]
+    end
+    subgraph ports["Ports"]
+        ps["Sensor"]
+        pc["Clock"]
+        pl["Log"]
+        pt["Transport"]
+    end
+
+    main -- "builds, start / step / recover" --> app
+    app -- "owns, handle()" --> sm
+    app -- "owns, collect / next_window / fault" --> acq
+    app -- "calls on each window" --> feat
+    app -- "owns, detect()" --> det
+    app -- "owns, publish()" --> res
+    app -- "connected()" --> pt
+    acq -- owns --> col
+    acq -- owns --> ring
+    acq -- owns --> win
+    col -- "read()" --> ps
+    col -- push --> ring
+    win -- "copy, discard" --> ring
+    acq -- "now_us()" --> pc
+    res -- "publish()" --> pt
+    sm -- "via the app ModuleLog" --> pl
+
+    classDef default fill:#FFFFFF,stroke:#6B7280,color:#1F2937
+```
+
+- **Owns**: a member by value, built in the constructor of its owner, in declaration order. The ports are references, given by the composition root and shared: the transport is held by `Results` (publication) and by `Application` (link state), the clock by the acquisition and the replay sensor.
+- **Logs**: one `ModuleLog` per module over the same log port. The acquisition builds its own (`acq`); the state machine is part of the application and logs under the module of its owner (`app`).
+- **Counters**: each module keeps its own (collector, acquisition, results, state machine, application); the health record of a later ticket gathers them without copying them.
+
+## 7. Known limitations and open points
+
+- `samples_received` wraps after about 50 days at 1 kHz; activity detection compares two values with `!=` and stays correct across the wrap, but a health counter built on it must not show it as is (health ticket, robustness in M2).
+- The name `Application` is too generic for a class of the core: it gathers the processing chain and the supervision of the modes. It is expected to be split when the threads come, for example into a pipeline and a supervisor.
+- The recording replayed by the application is chosen in `main.cpp`; a build option selects it when the integration tests need both.
+- On native_sim, the last lines printed before `--stop_at` can be lost when the output goes through the container; the integration tests need an output flushed at each line.

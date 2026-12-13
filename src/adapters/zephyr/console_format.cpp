@@ -17,9 +17,13 @@
 
 #include "ports/detection.hpp"
 #include "ports/health.hpp"
+#include "ports/operating_state.hpp"
 
 namespace
 {
+
+/// Units of score_milli per unit of score: the score is published in thousandths.
+constexpr float kScoreScale = 1000.0F;
 
 /// @return Name of @p decision in the console lines.
 const char* decision_name(ef::Decision decision)
@@ -93,10 +97,10 @@ const char* state_name(ef::OperatingState state)
     return string;
 }
 
-/// @return @p score x 1000, rounded to the nearest, saturating at the largest uint32_t.
+/// @return @p score x kScoreScale, rounded to the nearest, saturating at the largest uint32_t.
 std::uint32_t score_milli(float score)
 {
-    const float score_milli = std::round(score * 1000);
+    const float score_milli = std::round(score * kScoreScale);
     std::uint32_t result = std::numeric_limits<std::uint32_t>::max();
 
     if ((score_milli) < std::numeric_limits<std::uint32_t>::max())

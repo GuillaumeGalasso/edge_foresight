@@ -19,8 +19,8 @@
 #include "core/module_log.hpp"
 #include "core/state_machine.hpp"
 #include "fakes/fake_log.hpp"
-#include "ports/health.hpp"
 #include "ports/log.hpp"
+#include "ports/operating_state.hpp"
 #include "ports/status.hpp"
 
 using ef::OperatingState;

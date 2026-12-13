@@ -24,7 +24,6 @@
 #include "adapters/zephyr/zephyr_log.hpp"
 #include "core/application.hpp"
 #include "ports/sensor.hpp"
-#include "recordings/anomaly.hpp"
 #include "recordings/normal.hpp"
 
 using namespace ef;
@@ -36,22 +35,14 @@ constexpr std::uint16_t kWindowLength = 1024;
 constexpr std::uint16_t kWindowHop = 512;
 constexpr std::uint8_t kSilencePeriods = 100;
 
+/// Pause of the processing loop: far below the 256 samples one collect() reads at most.
+constexpr std::int32_t kLoopPeriodMs = 10;
+
 constexpr core::ApplicationConfig kAppConfig = {
     .acquisition = {.sensor = SensorConfig{.frequency_hz = kSampleRateHz, .range_g = kRangeG},
                     .window = {.length = kWindowLength, .hop = kWindowHop},
                     .silence_periods = kSilencePeriods},
     .threshold_mg = kThresholdMg};
-
-adapter::zephyr::ZephyrClock system_clock;
-adapter::zephyr::ZephyrLog system_log;
-adapter::zephyr::ConsoleTransport system_transport;
-
-adapter::replay::ReplaySensor replay_sensor{
-    system_clock,
-    recordings::kNormal,
-    {adapter::replay::AtEnd::Restart, adapter::replay::Fault::None, 0}};
-
-core::Application app{replay_sensor, system_clock, system_log, system_transport};
 
 LOG_MODULE_REGISTER(main);
 
@@ -60,7 +51,18 @@ int main(void)
     printk("Edge Foresight %s (%s) %s on %s.\n", APP_VERSION_STRING, STRINGIFY(APP_BUILD_VERSION),
            CONFIG_EF_BUILD_CONFIG_NAME, CONFIG_BOARD_TARGET);
 
-    Status status = app.start(kAppConfig);
+    // Static storage, built here in dependency order: the application holds about 72 KB
+    // (ring buffer and window buffer), far above the stack of the main thread.
+    static adapter::zephyr::ZephyrClock system_clock;
+    static adapter::zephyr::ZephyrLog system_log;
+    static adapter::zephyr::ConsoleTransport system_transport;
+    static adapter::replay::ReplaySensor replay_sensor{
+        system_clock,
+        recordings::kNormal,
+        {adapter::replay::AtEnd::Restart, adapter::replay::Fault::None, 0}};
+    static core::Application app{replay_sensor, system_clock, system_log, system_transport};
+
+    const Status status = app.start(kAppConfig);
 
     if (status == Status::Ok)
     {
@@ -68,7 +70,7 @@ int main(void)
         {
             app.step();
             system_transport.flush();
-            k_msleep(10);
+            k_msleep(kLoopPeriodMs);
         }
     }
     else

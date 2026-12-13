@@ -9,6 +9,7 @@
  * the ring buffer and the windower.
  *
  * @relation(SW-ACQ-004, scope=file)
+ * @relation(SW-ACQ-006, scope=file)
  */
 
 #ifndef CORE_ACQUISITION_HPP

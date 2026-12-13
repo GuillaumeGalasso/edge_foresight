@@ -26,8 +26,8 @@
 #include "fakes/fake_sensor.hpp"
 #include "fakes/fake_transport.hpp"
 #include "ports/detection.hpp"
-#include "ports/health.hpp"
 #include "ports/log.hpp"
+#include "ports/operating_state.hpp"
 #include "ports/sensor.hpp"
 #include "ports/status.hpp"
 

@@ -7,11 +7,14 @@
  * @file application.cpp
  * @brief Application: start-up, processing, operating states.
  */
-#include <limits>
 
 #include "core/application.hpp"
 
-// TODO: ton code (ticket 11, step 4). These bodies only make the tests build.
+#include <cstdint>
+#include <limits>
+#include <span>
+
+#include "core/features.hpp"
 
 namespace ef::core
 {
@@ -22,6 +25,8 @@ Application::Application(Sensor& sensor, const Clock& clock, Log& log, Transport
 {
 }
 
+/// @relation(SW-APP-001, scope=function)
+/// @relation(SW-APP-003, scope=function)
 Status Application::start(ApplicationConfig config)
 {
     Status status = Status::InvalidArgument;
@@ -62,74 +67,59 @@ Status Application::start(ApplicationConfig config)
     return status;
 }
 
+/// @relation(SW-APP-002, scope=function)
+/// @relation(SW-APP-004, scope=function)
 void Application::step()
 {
-    Status status = Status::InvalidArgument;
-
     if ((state_machine_.state() == OperatingState::Running) ||
         (state_machine_.state() == OperatingState::Degraded))
     {
-        status = acquisition_.collect();
-        if (status == Status::Ok)
+        // A read failure is counted by the acquisition; the windows already complete, the
+        // silence and the link are still handled below.
+        (void)acquisition_.collect();
+
+        // Only the filled part of the buffer: the window has its configured length
+        const std::span<Sample> window =
+            std::span<Sample>{window_}.first(config_.acquisition.window.length);
+        bool window_ready = false;
+
+        // Every complete window: features (RMS), detector (score, decision), publication.
+        // A window whose features or detection fail is skipped, the next one is processed.
+        do
         {
-            const std::span<Sample> adjusted_window =
-                std::span<Sample>{window_}.first(config_.acquisition.window.length);
-            WindowInfo window_info;
-            bool window_ready = false;
-            FeatureVector window_features{};
-            DetectorResult window_result{};
+            WindowInfo window_info{};
+            Status status = acquisition_.next_window(window, window_info, window_ready);
 
-            // 1. Collect samples
-            // 2. Get windows
-            // 3. Windows processing (RMS, score, desision)
-            // 4. Pusblish decision
-            do
+            if ((status == Status::Ok) && window_ready)
             {
-                window_ = {0};
-                window_info = {0};
-                window_ready = false;
-                window_features = {0};
-                window_result = {
-                    .decision = Decision::Anomaly,
-                    .score = 0,
-                };
+                FeatureVector window_features{};
+                DetectorResult window_result{};
 
-                status = acquisition_.next_window(adjusted_window, window_info, window_ready);
-
-                if (window_ready)
+                status = compute_features(window, window_features);
+                if (status == Status::Ok)
                 {
-                    // window is complete
-
-                    // RMS processing on the received window
-                    status = compute_features(adjusted_window, window_features);
-
-                    // Get the associated score and decision
-                    if (status == Status::Ok)
-                    {
-                        status = detector_.detect(window_features, window_result);
-                    }
-
-                    // publish the detection status
-                    if (status == Status::Ok)
-                    {
-                        if (windows_processed_count_ < std::numeric_limits<std::uint32_t>::max())
-                        {
-                            windows_processed_count_++;
-                        }
-                        results_.publish(window_info, window_result, detector_);
-                    }
+                    status = detector_.detect(window_features, window_result);
                 }
-            } while (window_ready);
-        }
 
-        // Silent sensor handling
+                if (status == Status::Ok)
+                {
+                    if (windows_processed_count_ < std::numeric_limits<std::uint32_t>::max())
+                    {
+                        windows_processed_count_++;
+                    }
+                    results_.publish(window_info, window_result, detector_);
+                }
+            }
+        } while (window_ready);
+
+        // Silent sensor: stop the acquisition, then Fault; the transition is in the table
         if (acquisition_.fault() == SensorFault::Silent)
         {
             (void)acquisition_.stop();
             (void)state_machine_.handle(StateEvent::SensorSilent);
         }
 
-        // Transport connection handling
+        // Link to the upper layer: Running <-> Degraded; the state is checked in the condition
         if (!transport_.connected() && state_machine_.state() == OperatingState::Running)
         {
             (void)state_machine_.handle(StateEvent::LinkLost);
@@ -141,6 +131,7 @@ void Application::step()
     }
 }
 
+/// @relation(SW-APP-005, scope=function)
 Status Application::recover()
 {
     Status status = Status::InvalidArgument;
