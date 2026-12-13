@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Draft — budgets set from the first measurements |
-| **Requirements** | SYS-PERF-001, SYS-PERF-002, SYS-PERF-005, SYS-FUNC-022, SYS-OPS-004 |
+| **Status** | Draft — three threads implemented in M1 (acquisition, processing, communication); budgets set from the first measurements |
+| **Requirements** | SW-APP-007; SYS-PERF-001, SYS-PERF-002, SYS-PERF-005, SYS-FUNC-022, SYS-OPS-004 |
 | **Architecture** | [Concurrency principle](../architecture.md#63-concurrency-principle) |
 
 ## Threads
@@ -14,6 +14,35 @@
 | Processing | Medium | Features, detection, result for each window | One window per window step (512 samples, 0.5 s at 1 kHz) |
 | Communication | Low | Publish results and health, reconnect | Best effort; never blocks processing |
 | Diagnostics | Lowest | Shell commands, development configuration only | — |
+
+### First implementation (M1)
+
+| Thread | Zephyr priority | Wake-up | Calls | Stack (first sizing) |
+|---|---|---|---|---|
+| Acquisition | 2 | Periodic timer, 10 ms | `Application::acquire()`, then gives the "samples" semaphore | 1536 bytes |
+| Processing | 5 | "Samples" semaphore (binary) | `Application::process()` | 2048 bytes |
+| Communication | 8 | Periodic, 50 ms | `ConsoleTransport::flush()` | 1536 bytes |
+
+- Preemptive priorities: a smaller number is a higher priority. The acquisition preempts the processing, never the reverse.
+- **Period of the acquisition**: one `collect()` reads at most 256 samples (8 reads of 32); 10 ms at 1 kHz is 10 samples, far from the limit and from the silence time-out (100 ms).
+- **Wake-up of the processing**: the acquisition gives a binary semaphore after each `acquire()`; the processing takes it and runs `process()`. A binary semaphore does not count: a late processing finds all the samples in the ring buffer and handles every complete window in one call, nothing is lost or processed twice. The processing also runs when no sample arrived, so that it sees the silence and the link.
+- **Communication**: the console transport is already safe between threads (its queues are locked for the removal only), and `flush()` formats outside the lock.
+- **Stacks**: first sizing from the largest locals (sensor batch of 32 samples, console line of 400 bytes, log message of 64 bytes) plus the RTOS calls. Native simulation does not measure stacks; the sizes are measured on the board with the thread analyzer and become limits then. The large buffers (ring buffer, window buffer, about 72 KB) live in the application, in static storage, never on a thread stack.
+- `start()` runs in `main` before the threads start; `main` then returns.
+
+## Shared state between the acquisition and the processing
+
+Each side touches only its own objects; they meet at three points, all atomic, no lock:
+
+| Shared | Written by | Read by | Mechanism |
+|---|---|---|---|
+| Ring buffer of samples | Acquisition (push) | Processing (peek, discard) | Single producer, single consumer; free-running atomic indices, acquire/release ordering |
+| State of the sensor (`fault()`: silent, read error) | Acquisition (`collect()`) | Processing (`process()`) | Atomic flags; no data depends on them |
+| Stop request | Processing (silence → Fault) | Acquisition (`acquire()`) | Atomic flag, release then acquire: the processing hands the acquisition over, the acquisition stops the sensor |
+
+**Stop of the acquisition after a silence.** The sensor port is used by one thread: only the acquisition thread starts, reads and stops it once the threads run. The processing thread owns the state machine: it sees the silence, enters Fault, then raises the stop request as its last action on the acquisition. The acquisition thread applies the request at its next `acquire()` (at most one period later) and stops the sensor and the windows. In Fault, the processing no longer touches the acquisition, so the windows are stopped while their consumer is idle.
+
+**Not shared yet**: the counters and the state are read by their own thread only. The health record and the diagnostic shell read them from other threads; they become atomic with the health component. The recovery command is routed between threads with the diagnostic shell: until then, `start()` and `recover()` run while the acquisition side is idle.
 
 ## Ring buffer
 

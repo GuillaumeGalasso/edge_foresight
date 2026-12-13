@@ -155,6 +155,7 @@ The application shall run acquisition, processing and communication in three sep
 <<<
 COMMENT: >>>
 Priorities and timing budgets are given in the concurrency design note.
+Inspection: the acquisition never waits for a lower-priority thread (atomics only on its path). Test: the unit tests check that each side touches only its own objects; the run on native_sim checks one detection per window step.
 <<<
 RELATIONS:
 - TYPE: Parent

@@ -67,6 +67,16 @@ Status Application::start(ApplicationConfig config)
     return status;
 }
 
+// TODO: ton code (ticket 12, step 3). These bodies only make the tests build.
+/// @relation(SW-APP-007, scope=function)
+void Application::acquire() {}
+
+/// @relation(SW-APP-002, scope=function)
+/// @relation(SW-APP-004, scope=function)
+/// @relation(SW-APP-007, scope=function)
+void Application::process() {}
+
+// TODO (ticket 12, step 3): step() becomes acquire(), process(), then the requested stop.
 /// @relation(SW-APP-002, scope=function)
 /// @relation(SW-APP-004, scope=function)
 void Application::step()

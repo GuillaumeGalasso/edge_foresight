@@ -64,6 +64,7 @@ int main(void)
 
     const Status status = app.start(kAppConfig);
 
+    // TODO: ton code (ticket 12, step 4): three threads replace this loop.
     if (status == Status::Ok)
     {
         while (true)

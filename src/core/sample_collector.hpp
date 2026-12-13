@@ -73,7 +73,7 @@ class SampleCollector
     /// @return Health counters, cumulative since construction.
     [[nodiscard]] CollectorCounters counters() const;
 
-    /// @return State of the sensor.
+    /// @return State of the sensor. May be called from another thread than collect().
     [[nodiscard]] SensorFault fault() const;
 
   private:
