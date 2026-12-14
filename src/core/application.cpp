@@ -69,25 +69,33 @@ Status Application::start(ApplicationConfig config)
 
 // TODO: ton code (ticket 12, step 3). These bodies only make the tests build.
 /// @relation(SW-APP-007, scope=function)
-void Application::acquire() {}
+void Application::acquire()
+{
+    // Check is acquisition stop is requested
+    if (acquisition_stop_requested_.load(std::memory_order_acquire))
+    {
+        // stop the acquisition
+        (void)acquisition_.stop();
+
+        // stop request is reset
+        acquisition_stop_requested_.store(false, std::memory_order_release);
+    }
+    else
+    {
+        // collect the samples
+        (void)acquisition_.collect();
+    }
+    (void)acquisition_.collect();
+}
 
 /// @relation(SW-APP-002, scope=function)
 /// @relation(SW-APP-004, scope=function)
 /// @relation(SW-APP-007, scope=function)
-void Application::process() {}
-
-// TODO (ticket 12, step 3): step() becomes acquire(), process(), then the requested stop.
-/// @relation(SW-APP-002, scope=function)
-/// @relation(SW-APP-004, scope=function)
-void Application::step()
+void Application::process()
 {
     if ((state_machine_.state() == OperatingState::Running) ||
         (state_machine_.state() == OperatingState::Degraded))
     {
-        // A read failure is counted by the acquisition; the windows already complete, the
-        // silence and the link are still handled below.
-        (void)acquisition_.collect();
-
         // Only the filled part of the buffer: the window has its configured length
         const std::span<Sample> window =
             std::span<Sample>{window_}.first(config_.acquisition.window.length);
@@ -125,7 +133,7 @@ void Application::step()
         // Silent sensor: stop the acquisition, then Fault; the transition is in the table
         if (acquisition_.fault() == SensorFault::Silent)
         {
-            (void)acquisition_.stop();
+            acquisition_stop_requested_.store(true, std::memory_order_release);
             (void)state_machine_.handle(StateEvent::SensorSilent);
         }
 
@@ -138,6 +146,21 @@ void Application::step()
         {
             (void)state_machine_.handle(StateEvent::LinkRestored);
         }
+    }
+}
+
+// TODO (ticket 12, step 3): step() becomes acquire(), process(), then the requested stop.
+/// @relation(SW-APP-002, scope=function)
+/// @relation(SW-APP-004, scope=function)
+void Application::step()
+{
+    acquire();
+    process();
+
+    // If acquisition stop was requested, stop it by calling acquire() once again
+    if (acquisition_stop_requested_.load(std::memory_order_acquire))
+    {
+        acquire();
     }
 }
 

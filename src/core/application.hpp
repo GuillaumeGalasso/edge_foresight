@@ -150,6 +150,7 @@ class Application
     std::uint32_t windows_processed_count_{}; ///< Windows analysed and published; saturates.
     /// Window buffer, sized for the longest window: lives with the object, not on a thread stack.
     std::array<Sample, kMaxWindowLength> window_;
+    std::atomic<bool> acquisition_stop_requested_{false};
 };
 
 } // namespace ef::core
