@@ -67,25 +67,20 @@ Status Application::start(ApplicationConfig config)
     return status;
 }
 
-// TODO: ton code (ticket 12, step 3). These bodies only make the tests build.
 /// @relation(SW-APP-007, scope=function)
 void Application::acquire()
 {
-    // Check is acquisition stop is requested
-    if (acquisition_stop_requested_.load(std::memory_order_acquire))
+    // Read and reset in one operation: a request cannot be lost between the two. Acquire:
+    // everything process() did before raising the request is visible here.
+    if (acquisition_stop_requested_.exchange(false, std::memory_order_acquire))
     {
-        // stop the acquisition
         (void)acquisition_.stop();
-
-        // stop request is reset
-        acquisition_stop_requested_.store(false, std::memory_order_release);
     }
-    else
+    else if (acquisition_.running())
     {
-        // collect the samples
+        // A read failure is counted by the acquisition
         (void)acquisition_.collect();
     }
-    (void)acquisition_.collect();
 }
 
 /// @relation(SW-APP-002, scope=function)
@@ -130,11 +125,12 @@ void Application::process()
             }
         } while (window_ready);
 
-        // Silent sensor: stop the acquisition, then Fault; the transition is in the table
+        // Silent sensor: Fault, then the stop is requested from acquire(), as the last action on
+        // the acquisition (release: publishes what this thread did before)
         if (acquisition_.fault() == SensorFault::Silent)
         {
-            acquisition_stop_requested_.store(true, std::memory_order_release);
             (void)state_machine_.handle(StateEvent::SensorSilent);
+            acquisition_stop_requested_.store(true, std::memory_order_release);
         }
 
         // Link to the upper layer: Running <-> Degraded; the state is checked in the condition
@@ -146,21 +142,6 @@ void Application::process()
         {
             (void)state_machine_.handle(StateEvent::LinkRestored);
         }
-    }
-}
-
-// TODO (ticket 12, step 3): step() becomes acquire(), process(), then the requested stop.
-/// @relation(SW-APP-002, scope=function)
-/// @relation(SW-APP-004, scope=function)
-void Application::step()
-{
-    acquire();
-    process();
-
-    // If acquisition stop was requested, stop it by calling acquire() once again
-    if (acquisition_stop_requested_.load(std::memory_order_acquire))
-    {
-        acquire();
     }
 }
 

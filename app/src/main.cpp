@@ -6,9 +6,11 @@
 /**
  * @file main.cpp
  * @brief Composition root of the device firmware: builds the adapters and the
- * application, then runs the processing loop.
+ * application, starts it, then starts the acquisition, processing and
+ * communication threads (concurrency note).
  *
  * @relation(SW-APP-001, scope=file)
+ * @relation(SW-APP-007, scope=file)
  */
 
 #include <zephyr/app_version.h>
@@ -41,10 +43,10 @@ constexpr std::uint16_t kWindowLength = 1024;
 constexpr std::uint16_t kWindowHop = 512;
 constexpr std::uint8_t kSilencePeriods = 100;
 
-/// Acquisition timer
+/// Period of the acquisition: 10 samples at 1 kHz, far below the 256 one collect() reads at most
 constexpr std::int32_t kAcquisitionPeriodMs = 10;
 
-/// Pause of the communication loop
+/// Pause of the communication loop: at most one detection record waits between two flushes
 constexpr std::int32_t kCommunicationPeriodMs = 50;
 
 constexpr core::ApplicationConfig kAppConfig = {
@@ -53,7 +55,7 @@ constexpr core::ApplicationConfig kAppConfig = {
                     .silence_periods = kSilencePeriods},
     .threshold_mg = kThresholdMg};
 
-// Thread definition constants
+// Threads: priority (smaller is higher, main is 0) and stack, first sizing (concurrency note)
 
 // Acquisition thread
 constexpr std::size_t kAcquisitionThreadStackSize = 1536;
@@ -69,6 +71,7 @@ constexpr int kCommunicationThreadPriority = 8;
 
 } // namespace
 
+// Kernel objects: Zephyr macros, at file scope
 K_THREAD_STACK_DEFINE(acquisition_stack, kAcquisitionThreadStackSize);
 static struct k_thread acquisition_thread;
 
@@ -78,13 +81,18 @@ static struct k_thread processing_thread;
 K_THREAD_STACK_DEFINE(communication_stack, kCommunicationThreadStackSize);
 static struct k_thread communication_thread;
 
+// Pace of the acquisition thread; waited for by the thread itself, no expiry callback
 K_TIMER_DEFINE(acquisition_timer, nullptr, nullptr);
 
+// Given by the acquisition after each acquire(), taken by the processing; binary: a late
+// processing finds every sample in the ring buffer anyway
 K_SEM_DEFINE(sample_ready, 0, 1);
 
 namespace
 {
 
+/// Acquisition thread: on each tick of its timer, acquire(), then wakes the processing.
+/// @param p1 Application.
 void acquisition_entry(void* p1, void* p2, void* p3)
 {
     auto& app = *static_cast<core::Application*>(p1);
@@ -101,6 +109,8 @@ void acquisition_entry(void* p1, void* p2, void* p3)
     }
 }
 
+/// Processing thread: process() each time the acquisition gives the semaphore.
+/// @param p1 Application.
 void processing_entry(void* p1, void* p2, void* p3)
 {
     auto& app = *static_cast<core::Application*>(p1);
@@ -114,6 +124,8 @@ void processing_entry(void* p1, void* p2, void* p3)
     }
 }
 
+/// Communication thread: prints what waits in the console transport, then pauses.
+/// @param p1 Console transport.
 void communication_entry(void* p1, void* p2, void* p3)
 {
     auto& transport = *static_cast<adapter::zephyr::ConsoleTransport*>(p1);
@@ -147,10 +159,9 @@ int main(void)
 
     const Status status = app.start(kAppConfig);
 
-    // TODO: ton code (ticket 12, step 4): three threads replace this loop.
     if (status == Status::Ok)
     {
-        // Threads creation
+        // Threads: ready at once, but none runs before main returns (priority 0, higher)
         k_thread_create(&acquisition_thread, acquisition_stack,
                         K_THREAD_STACK_SIZEOF(acquisition_stack), acquisition_entry, &app, nullptr,
                         nullptr, kAcquisitionThreadPriority, 0, K_NO_WAIT);
@@ -172,5 +183,6 @@ int main(void)
         LOG_ERR("start failed: %d", static_cast<int>(status));
     }
 
+    // The main thread ends here; the objects are static and outlive it
     return 0;
 }

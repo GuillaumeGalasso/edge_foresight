@@ -48,10 +48,10 @@ struct ApplicationConfig
  * @brief Top of the core: owns the acquisition, the reference detector, the
  * results and the state machine, and drives them.
  *
- * Passive: no thread here, the callers set the pace. Either one thread calls
- * step(), or two threads share the work: the acquisition thread calls
- * acquire(), the processing thread calls process(), and each touches only its
- * own side; they meet in the ring buffer of the acquisition (single producer,
+ * Passive: no thread here, the callers set the pace. Two threads share the
+ * work: the acquisition thread calls acquire(), the processing thread calls
+ * process(), and each touches only its own side (one thread may also call
+ * both in turn); they meet in the ring buffer of the acquisition (single producer,
  * single consumer), in the state of the sensor (atomic), and in a stop request
  * (atomic, from process() to acquire()). The log, the clock and the transport
  * are ready before construction (composition root); the transport may be called
@@ -109,17 +109,10 @@ class Application
     void process();
 
     /**
-     * @brief One step on a single thread: acquire(), then process(), then a stop
-     * that process() requested is applied at once (the acquisition is stopped
-     * when step() returns).
-     */
-    void step();
-
-    /**
      * @brief Recovery command: from Fault only, back to Initializing, then the
      * start-up sequence again with the configuration of start(). Like start(),
      * called while the acquisition side is idle: before the threads run, or on a
-     * single thread with step() (the command path between threads comes with the
+     * single thread (the command path between threads comes with the
      * diagnostic shell).
      * @retval InvalidArgument Not in Fault; nothing changed.
      * @return Otherwise, as start().
@@ -150,7 +143,8 @@ class Application
     std::uint32_t windows_processed_count_{}; ///< Windows analysed and published; saturates.
     /// Window buffer, sized for the longest window: lives with the object, not on a thread stack.
     std::array<Sample, kMaxWindowLength> window_;
-    std::atomic<bool> acquisition_stop_requested_{false};
+    std::atomic<bool> acquisition_stop_requested_{
+        false}; ///< Raised by process(), taken by acquire().
 };
 
 } // namespace ef::core

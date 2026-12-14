@@ -147,7 +147,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-APP-007
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Inspection, Test
 TITLE: Threads and priorities
 STATEMENT: >>>

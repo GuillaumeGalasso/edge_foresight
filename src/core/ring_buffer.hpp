@@ -33,8 +33,11 @@ namespace ef::core
  *
  * The indices are free-running 32-bit counters: the number of items is
  * write - read, modulo 2^32, and an index is masked with Capacity - 1 only to
- * reach the storage. The atomics use the default ordering (sequentially
- * consistent).
+ * reach the storage. Ordering: each side publishes its own index with release
+ * once the item is written (push) or no longer read (discard), and reads the
+ * index of the other side with acquire, so that it sees the items, or the free
+ * places, that index stands for. The high watermark is a statistic of the
+ * producer and uses relaxed.
  *
  * @tparam T Item type, copied in and out.
  * @tparam Capacity Number of items, a power of two.
@@ -69,7 +72,6 @@ template <typename T, std::size_t Capacity> class RingBuffer
 
             if (size() > high_watermark_.load(std::memory_order_relaxed))
             {
-                // increment high_watermark_
                 high_watermark_.fetch_add(1, std::memory_order_relaxed);
             }
 

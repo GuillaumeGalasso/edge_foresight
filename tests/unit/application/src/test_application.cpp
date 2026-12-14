@@ -90,14 +90,26 @@ void load_vibration(FakeSensor& sensor, std::int16_t amplitude_mg)
     sensor.load(std::span<const Sample>{samples.data(), samples.size()});
 }
 
+/// One step of both threads on the test thread: acquire(), process(), then once more acquire()
+/// in Fault, which applies a stop that process() requested (nothing to do otherwise).
+void step(Rig& rig)
+{
+    rig.app.acquire();
+    rig.app.process();
+    if (rig.app.state() == OperatingState::Fault)
+    {
+        rig.app.acquire();
+    }
+}
+
 /// Calls step() until the sensor has nothing left, then once more.
 void run(Rig& rig)
 {
     for (std::size_t call = 0; (call < 100U) && (rig.sensor.remaining() > 0U); ++call)
     {
-        rig.app.step();
+        step(rig);
     }
-    rig.app.step();
+    step(rig);
 }
 
 /// Calls acquire() until the sensor has nothing left, then once more.
@@ -235,7 +247,7 @@ ZTEST(application, test_silent_sensor_enters_fault_and_stops_the_acquisition)
     run(rig);
 
     zassert_equal(rig.clock.advance(kSilence), Status::Ok);
-    rig.app.step();
+    step(rig);
 
     zassert_equal(rig.app.state(), OperatingState::Fault);
     zassert_equal(rig.app.last_event(), StateEvent::SensorSilent);
@@ -243,7 +255,7 @@ ZTEST(application, test_silent_sensor_enters_fault_and_stops_the_acquisition)
 
     // Nothing more happens in Fault.
     const std::size_t published = rig.transport.detection_count();
-    rig.app.step();
+    step(rig);
     zassert_equal(rig.transport.detection_count(), published);
     zassert_equal(rig.app.state(), OperatingState::Fault);
 }
@@ -255,7 +267,7 @@ ZTEST(application, test_link_loss_and_return_switch_between_running_and_degraded
     zassert_equal(rig.app.start(kConfig), Status::Ok);
 
     rig.transport.set_connected(false);
-    rig.app.step();
+    step(rig);
     zassert_equal(rig.app.state(), OperatingState::Degraded);
     zassert_equal(rig.app.last_event(), StateEvent::LinkLost);
 
@@ -265,7 +277,7 @@ ZTEST(application, test_link_loss_and_return_switch_between_running_and_degraded
     zassert_equal(rig.transport.detection_count(), 3U, "no detection while degraded");
 
     rig.transport.set_connected(true);
-    rig.app.step();
+    step(rig);
     zassert_equal(rig.app.state(), OperatingState::Running);
     zassert_equal(rig.app.last_event(), StateEvent::LinkRestored);
 }
@@ -293,7 +305,7 @@ ZTEST(application, test_recovery_after_a_silence_starts_again)
     static Rig rig;
     zassert_equal(rig.app.start(kConfig), Status::Ok);
     zassert_equal(rig.clock.advance(kSilence), Status::Ok);
-    rig.app.step();
+    step(rig);
     zassert_equal(rig.app.state(), OperatingState::Fault);
 
     zassert_equal(rig.app.recover(), Status::Ok);
