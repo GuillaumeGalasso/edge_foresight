@@ -52,6 +52,7 @@ class Results
     void publish(const WindowInfo& info, const DetectorResult& result, const Detector& detector);
 
     /// @return Records passed to the transport since construction; saturates at its maximum.
+    /// May be called from another thread than publish().
     [[nodiscard]] std::uint32_t published_count() const;
 
     /// @return Records dropped by the transport since its start (from the transport port).

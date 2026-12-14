@@ -76,7 +76,8 @@ class Acquisition
     /// @return True between a successful start() and stop().
     [[nodiscard]] bool running() const;
 
-    /// @return Health counters of the collector.
+    /// @return Health counters of the collector and of the acquisition. May be called from
+    /// another thread than collect(), at any time (see SampleCollector::counters()).
     [[nodiscard]] AcquisitionCounters counters() const;
 
     /// @return State of the sensor: Silent first, then the state seen by the collector. May be

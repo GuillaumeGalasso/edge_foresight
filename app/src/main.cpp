@@ -183,6 +183,8 @@ int main(void)
         LOG_ERR("start failed: %d", static_cast<int>(status));
     }
 
+    // TODO: ton code (ticket 13, step 5): the health thread, period CONFIG_EF_HEALTH_PERIOD_S.
+
     // The main thread ends here; the objects are static and outlive it
     return 0;
 }

@@ -177,6 +177,15 @@ std::uint32_t Application::state_changes() const
     return state_machine_.state_changes();
 }
 
+// TODO: ton code (ticket 13, step 4). These bodies only make the tests build.
+/// @relation(SW-HLTH-004, scope=function)
+void Application::publish_health() {}
+
+std::uint32_t Application::detection_errors() const
+{
+    return 0;
+}
+
 std::uint32_t Application::windows_processed() const
 {
     return windows_processed_count_;

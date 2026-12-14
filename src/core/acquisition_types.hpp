@@ -45,7 +45,8 @@ enum class SensorFault : std::uint8_t
     Silent   ///< No sample for longer than the silence time-out (set by the acquisition).
 };
 
-/// Health counters of the collector, cumulative since construction.
+/// Health counters of the collector, cumulative since construction. All saturate at their
+/// maximum, except samples_received.
 struct CollectorCounters
 {
     std::uint32_t sequence_gaps;  ///< Samples missing from the numbering (lost upstream).
@@ -54,6 +55,9 @@ struct CollectorCounters
     /// Samples delivered by the sensor, dropped ones included. Wraps around (about 50 days at
     /// 1 kHz), never saturates: the acquisition compares two values with != to see activity.
     std::uint32_t samples_received;
+    std::uint32_t samples_acquired;  ///< Same count as samples_received, but saturates (health).
+    std::uint32_t gap_events;        ///< Gaps in the numbering, one per gap whatever its size.
+    std::uint32_t overflow_episodes; ///< Episodes of a full ring buffer, one per episode.
 };
 
 /// Health counters of the acquisition, cumulative since construction: those of the collector,

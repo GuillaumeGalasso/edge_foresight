@@ -73,13 +73,16 @@ class StateMachine
      */
     Status handle(StateEvent event);
 
-    /// @return Current operating state; Initializing at construction.
+    /// @return Current operating state; Initializing at construction. May be called from
+    /// another thread than handle().
     [[nodiscard]] OperatingState state() const;
 
-    /// @return Event of the last change; PowerOn before any change.
+    /// @return Event of the last change; PowerOn before any change. May be called from another
+    /// thread than handle().
     [[nodiscard]] StateEvent last_event() const;
 
-    /// @return Number of state changes since construction; saturates at its maximum.
+    /// @return Number of state changes since construction; saturates at its maximum. May be
+    /// called from another thread than handle().
     [[nodiscard]] std::uint32_t state_changes() const;
 
   private:

@@ -7,7 +7,7 @@
  * @file test_application.cpp
  * @brief Unit tests of the application: start-up sequence and its failures,
  *        one detection per window, silent sensor, link, recovery, log, and the
- *        split between the acquisition side and the processing side.
+ *        split between the acquisition side and the processing side, health.
  */
 
 #include <array>
@@ -27,6 +27,7 @@
 #include "fakes/fake_sensor.hpp"
 #include "fakes/fake_transport.hpp"
 #include "ports/detection.hpp"
+#include "ports/health.hpp"
 #include "ports/log.hpp"
 #include "ports/operating_state.hpp"
 #include "ports/sensor.hpp"
@@ -420,4 +421,53 @@ ZTEST(application, test_acquire_does_nothing_when_the_start_failed)
 
     zassert_equal(rig.sensor.read_calls(), 0U);
     zassert_equal(rig.app.state(), OperatingState::Fault);
+}
+
+// ---- Health side (third thread) ----
+
+/// @relation(SW-HLTH-003, scope=function)
+/// @relation(SW-HLTH-004, scope=function)
+ZTEST(application, test_health_before_start_reports_initializing)
+{
+    static Rig rig;
+
+    rig.app.publish_health();
+
+    zassert_equal(rig.transport.health_count(), 1U);
+    zassert_equal(rig.transport.last_health().state, OperatingState::Initializing);
+    zassert_equal(rig.transport.last_health().activity.windows_processed, 0U);
+}
+
+/// @relation(SW-HLTH-001, scope=function)
+/// @relation(SW-HLTH-003, scope=function)
+ZTEST(application, test_health_reports_the_work_of_the_other_sides)
+{
+    static Rig rig;
+    load_vibration(rig.sensor, 3);
+    zassert_equal(rig.app.start(kConfig), Status::Ok);
+    run(rig);
+
+    rig.app.publish_health();
+
+    const ef::Health& record = rig.transport.last_health();
+    zassert_equal(record.state, OperatingState::Running);
+    zassert_equal(record.activity.samples_acquired, samples.size());
+    zassert_equal(record.activity.windows_processed, 3U);
+    zassert_equal(record.activity.detections_published, 3U);
+    zassert_equal(record.errors.detector, 0U);
+    zassert_equal(rig.app.detection_errors(), 0U);
+}
+
+/// @relation(SW-HLTH-001, scope=function)
+ZTEST(application, test_health_reports_the_silence_and_the_fault)
+{
+    static Rig rig;
+    zassert_equal(rig.app.start(kConfig), Status::Ok);
+    zassert_equal(rig.clock.advance(kSilence), Status::Ok);
+    step(rig);
+
+    rig.app.publish_health();
+
+    zassert_equal(rig.transport.last_health().state, OperatingState::Fault);
+    zassert_equal(rig.transport.last_health().errors.sensor, 1U, "silence not counted");
 }

@@ -14,6 +14,7 @@
  * @relation(SW-APP-004, scope=file)
  * @relation(SW-APP-005, scope=file)
  * @relation(SW-APP-007, scope=file)
+ * @relation(SW-HLTH-003, scope=file)
  */
 
 #ifndef CORE_APPLICATION_HPP
@@ -53,7 +54,9 @@ struct ApplicationConfig
  * process(), and each touches only its own side (one thread may also call
  * both in turn); they meet in the ring buffer of the acquisition (single producer,
  * single consumer), in the state of the sensor (atomic), and in a stop request
- * (atomic, from process() to acquire()). The log, the clock and the transport
+ * (atomic, from process() to acquire()). A third thread, the health thread,
+ * calls publish_health(): it only reads counters and the state, each written by
+ * one thread and readable from any (atomic). The log, the clock and the transport
  * are ready before construction (composition root); the transport may be called
  * from several threads. Not copyable; the ports must outlive it.
  */
@@ -119,6 +122,16 @@ class Application
      */
     Status recover();
 
+    /**
+     * @brief Health side, for the health thread: reads the counters and the
+     * state of the core, and has the health component build and publish the
+     * health record. Reads only; never blocks; may run at any time, also
+     * before start() and in Fault.
+     */
+    void publish_health();
+
+    // The accessors below may be called from any thread.
+
     /// @return Current operating state.
     [[nodiscard]] OperatingState state() const;
 
@@ -130,6 +143,9 @@ class Application
 
     /// @return Windows analysed by the detector since construction; saturates.
     [[nodiscard]] std::uint32_t windows_processed() const;
+
+    /// @return Windows skipped because their features or their detection failed; saturates.
+    [[nodiscard]] std::uint32_t detection_errors() const;
 
   private:
     // Declaration order is construction order: log_ before state_machine_, which keeps it.

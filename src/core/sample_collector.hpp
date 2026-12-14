@@ -70,7 +70,9 @@ class SampleCollector
      */
     Status collect();
 
-    /// @return Health counters, cumulative since construction.
+    /// @return Health counters, cumulative since construction. May be called from another
+    /// thread than collect(), at any time: each counter is read whole, the set is not a
+    /// snapshot taken at one instant.
     [[nodiscard]] CollectorCounters counters() const;
 
     /// @return State of the sensor. May be called from another thread than collect().

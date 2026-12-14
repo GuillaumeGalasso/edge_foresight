@@ -46,7 +46,7 @@ flowchart LR
 
 Full description: **[Architecture](docs/design/architecture.md)** · Decisions: **[ADRs](docs/design/adr/)** · Details: **[Design notes](docs/design/notes/)**
 
-Start here: **[layers of the firmware](docs/design/architecture.md#51-layers)** (core, ports, adapters) · **[path of a sample to a detection](docs/design/architecture.md#62-nominal-detection)** · **[who owns what](docs/design/notes/application.md#6-who-owns-what-who-calls-what)**
+Start here: **[layers of the firmware](docs/design/architecture.md#51-layers)** (core, ports, adapters) · **[path of a sample to a detection](docs/design/architecture.md#62-nominal-detection)** · **[who owns what](docs/design/notes/application.md#7-who-owns-what-who-calls-what)**
 
 ## Hardware
 
