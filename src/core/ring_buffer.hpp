@@ -62,14 +62,15 @@ template <typename T, std::size_t Capacity> class RingBuffer
 
         if (size() < capacity())
         {
-            const std::uint32_t write = write_idx_ & (Capacity - 1);
+            const std::uint32_t write = write_idx_.load(std::memory_order_acquire) & (Capacity - 1);
 
             buffer_[write] = item;
-            write_idx_++;
+            write_idx_.fetch_add(1, std::memory_order_release);
 
-            if (size() > high_watermark_)
+            if (size() > high_watermark_.load(std::memory_order_relaxed))
             {
-                high_watermark_++;
+                // increment high_watermark_
+                high_watermark_.fetch_add(1, std::memory_order_relaxed);
             }
 
             res = true;
@@ -82,14 +83,16 @@ template <typename T, std::size_t Capacity> class RingBuffer
     /// @return Number of items buffered.
     [[nodiscard]] std::size_t size() const
     {
-        return (write_idx_ - read_idx_);
+        return (write_idx_.load(std::memory_order_acquire) -
+                read_idx_.load(std::memory_order_acquire));
     }
 
     /// @return Item at @p offset from the oldest, without removing it.
     /// Precondition: offset < size().
     [[nodiscard]] T peek(std::size_t offset) const
     {
-        const std::uint32_t read = (read_idx_ + offset) & (Capacity - 1);
+        const std::uint32_t read =
+            (read_idx_.load(std::memory_order_acquire) + offset) & (Capacity - 1);
         return buffer_[read];
     }
 
@@ -97,13 +100,14 @@ template <typename T, std::size_t Capacity> class RingBuffer
     void discard(std::size_t count)
     {
         // Advance the free-running index; never store a masked value.
-        read_idx_ += static_cast<std::uint32_t>(std::min(count, size()));
+        read_idx_.fetch_add(static_cast<std::uint32_t>(std::min(count, size())),
+                            std::memory_order_release);
     }
 
     /// Removes every item.
     void discard_all()
     {
-        read_idx_ = write_idx_.load();
+        read_idx_.store(write_idx_.load(std::memory_order_acquire), std::memory_order_release);
     }
 
     // ---- Either side ----
@@ -117,7 +121,7 @@ template <typename T, std::size_t Capacity> class RingBuffer
     /// @return Highest number of items buffered since construction.
     [[nodiscard]] std::size_t high_watermark() const
     {
-        return high_watermark_;
+        return high_watermark_.load(std::memory_order_relaxed);
     }
 
   private:

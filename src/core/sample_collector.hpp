@@ -77,15 +77,15 @@ class SampleCollector
     [[nodiscard]] SensorFault fault() const;
 
   private:
-    Sensor& sensor_;                         ///< Not owned.
-    SampleRing& ring_;                       ///< Not owned; pushed into only.
-    ModuleLog& log_;                         ///< Not owned.
-    bool running_{false};                    ///< Between a successful start() and stop().
-    CollectorCounters counters_{};           ///< Cumulative since construction.
-    SensorFault fault_{SensorFault::None};   ///< State of the sensor.
-    std::uint32_t last_received_seq_num_{0}; ///< Number of the last sample received.
-    bool first_sample_arrived_{false};       ///< False until the reference of this run.
-    bool overflowing_{false};                ///< Inside an overflow episode.
+    Sensor& sensor_;               ///< Not owned.
+    SampleRing& ring_;             ///< Not owned; pushed into only.
+    ModuleLog& log_;               ///< Not owned.
+    bool running_{false};          ///< Between a successful start() and stop().
+    CollectorCounters counters_{}; ///< Cumulative since construction.
+    std::atomic<SensorFault> fault_{SensorFault::None}; ///< State of the sensor.
+    std::uint32_t last_received_seq_num_{0};            ///< Number of the last sample received.
+    bool first_sample_arrived_{false};                  ///< False until the reference of this run.
+    bool overflowing_{false};                           ///< Inside an overflow episode.
 };
 
 } // namespace ef::core

@@ -96,7 +96,7 @@ class Acquisition
     std::chrono::microseconds last_received_sample_time_us_{0};
     std::chrono::microseconds silence_threshold_us_{0};
     std::uint32_t silence_periods_count_{};
-    bool silence_ongoing_{false};
+    std::atomic<bool> silence_ongoing_{false};
 };
 
 } // namespace ef::core

@@ -44,7 +44,7 @@ Status SampleCollector::start(SensorConfig config)
             running_ = true;
             first_sample_arrived_ = false;
             overflowing_ = false;
-            fault_ = SensorFault::None;
+            fault_.store(SensorFault::None, std::memory_order_release);
         }
     }
     return status;
@@ -84,11 +84,11 @@ Status SampleCollector::collect()
             if (status != Status::Ok)
             {
                 counters_.read_errors++;
-                if (fault_ == SensorFault::None)
+                if (fault_.load(std::memory_order_acquire) == SensorFault::None)
                 {
                     log_.error("Sensor read IoError");
                 }
-                fault_ = SensorFault::IoError;
+                fault_.store(SensorFault::IoError, std::memory_order_release);
                 break;
             }
             else
@@ -96,9 +96,9 @@ Status SampleCollector::collect()
                 // Increment the received samples counter
                 counters_.samples_received += nb_samples_read;
 
-                if (fault_ != SensorFault::None)
+                if (fault_.load(std::memory_order_acquire) != SensorFault::None)
                 {
-                    fault_ = SensorFault::None;
+                    fault_.store(SensorFault::None, std::memory_order_release);
                     log_.info("Sensor read fault ends");
                 }
             }
@@ -161,7 +161,7 @@ CollectorCounters SampleCollector::counters() const
 }
 SensorFault SampleCollector::fault() const
 {
-    return fault_;
+    return fault_.load(std::memory_order_acquire);
 }
 
 } // namespace ef::core
