@@ -67,17 +67,30 @@ Status Application::start(ApplicationConfig config)
     return status;
 }
 
+/// @relation(SW-APP-007, scope=function)
+void Application::acquire()
+{
+    // Read and reset in one operation: a request cannot be lost between the two. Acquire:
+    // everything process() did before raising the request is visible here.
+    if (acquisition_stop_requested_.exchange(false, std::memory_order_acquire))
+    {
+        (void)acquisition_.stop();
+    }
+    else if (acquisition_.running())
+    {
+        // A read failure is counted by the acquisition
+        (void)acquisition_.collect();
+    }
+}
+
 /// @relation(SW-APP-002, scope=function)
 /// @relation(SW-APP-004, scope=function)
-void Application::step()
+/// @relation(SW-APP-007, scope=function)
+void Application::process()
 {
     if ((state_machine_.state() == OperatingState::Running) ||
         (state_machine_.state() == OperatingState::Degraded))
     {
-        // A read failure is counted by the acquisition; the windows already complete, the
-        // silence and the link are still handled below.
-        (void)acquisition_.collect();
-
         // Only the filled part of the buffer: the window has its configured length
         const std::span<Sample> window =
             std::span<Sample>{window_}.first(config_.acquisition.window.length);
@@ -112,11 +125,12 @@ void Application::step()
             }
         } while (window_ready);
 
-        // Silent sensor: stop the acquisition, then Fault; the transition is in the table
+        // Silent sensor: Fault, then the stop is requested from acquire(), as the last action on
+        // the acquisition (release: publishes what this thread did before)
         if (acquisition_.fault() == SensorFault::Silent)
         {
-            (void)acquisition_.stop();
             (void)state_machine_.handle(StateEvent::SensorSilent);
+            acquisition_stop_requested_.store(true, std::memory_order_release);
         }
 
         // Link to the upper layer: Running <-> Degraded; the state is checked in the condition

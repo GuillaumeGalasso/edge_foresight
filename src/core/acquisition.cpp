@@ -52,7 +52,7 @@ Status Acquisition::start(AcquisitionConfig config)
                         config.sensor.frequency_hz;
 
                     // A previous silence episode, if any, is over
-                    silence_ongoing_ = false;
+                    silence_ongoing_.store(false, std::memory_order_release);
 
                     last_received_sample_time_us_ = clock_.now_us();
 
@@ -92,9 +92,9 @@ Status Acquisition::collect()
         last_received_sample_time_us_ = clock_.now_us();
 
         // Handle silence period ending
-        if (silence_ongoing_)
+        if (silence_ongoing_.load(std::memory_order_acquire))
         {
-            silence_ongoing_ = false;
+            silence_ongoing_.store(false, std::memory_order_release);
             log_.info("Silence period ended");
         }
     }
@@ -144,7 +144,7 @@ AcquisitionCounters Acquisition::counters() const
 SensorFault Acquisition::fault() const
 {
     SensorFault fault = collector_.fault();
-    if (silence_ongoing_)
+    if (silence_ongoing_.load(std::memory_order_acquire))
     {
         fault = SensorFault::Silent;
     }

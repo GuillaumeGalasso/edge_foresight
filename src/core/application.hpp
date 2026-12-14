@@ -13,6 +13,7 @@
  * @relation(SW-APP-003, scope=file)
  * @relation(SW-APP-004, scope=file)
  * @relation(SW-APP-005, scope=file)
+ * @relation(SW-APP-007, scope=file)
  */
 
 #ifndef CORE_APPLICATION_HPP
@@ -47,9 +48,14 @@ struct ApplicationConfig
  * @brief Top of the core: owns the acquisition, the reference detector, the
  * results and the state machine, and drives them.
  *
- * Passive: the caller sets the pace by calling step(); no thread here. The log,
- * the clock and the transport are ready before construction (composition
- * root). Not copyable; the ports must outlive it.
+ * Passive: no thread here, the callers set the pace. Two threads share the
+ * work: the acquisition thread calls acquire(), the processing thread calls
+ * process(), and each touches only its own side (one thread may also call
+ * both in turn); they meet in the ring buffer of the acquisition (single producer,
+ * single consumer), in the state of the sensor (atomic), and in a stop request
+ * (atomic, from process() to acquire()). The log, the clock and the transport
+ * are ready before construction (composition root); the transport may be called
+ * from several threads. Not copyable; the ports must outlive it.
  */
 class Application
 {
@@ -62,9 +68,9 @@ class Application
     Application& operator=(const Application&) = delete;
 
     /**
-     * @brief Runs the start-up sequence: starts the sensor (acquisition), then
-     * configures the detector, then enters Running, or Degraded when the
-     * transport is not connected.
+     * @brief Runs the start-up sequence, before the threads run: starts the sensor (acquisition),
+     * then configures the detector, then enters Running, or Degraded when the transport is not
+     * connected.
      *
      * Failures enter Fault, with the cause: the acquisition refusing its
      * configuration, or the detector refusing its threshold, is
@@ -79,20 +85,35 @@ class Application
     Status start(ApplicationConfig config);
 
     /**
-     * @brief One processing step, in Running or Degraded only (nothing
-     * otherwise).
+     * @brief Acquisition side, for the acquisition thread: the only caller of the
+     * sensor once the threads run.
      *
-     * Collects the samples; publishes one detection record per complete window
-     * (features, reference detector, results); then enters Fault if the sensor
-     * is silent (acquisition stopped), else follows the transport: Running to
-     * Degraded when it is no longer connected, Degraded to Running when it is
-     * again.
+     * First applies a stop requested by process() (the acquisition is stopped,
+     * the sensor with it); otherwise collects the samples when the acquisition
+     * runs (a read failure is counted by the acquisition). Nothing else: no
+     * window, no state change. Never blocks.
      */
-    void step();
+    void acquire();
+
+    /**
+     * @brief Processing side, for the processing thread: the only caller of the
+     * state machine, the windows, the detector and the results once the threads
+     * run. In Running or Degraded only (nothing otherwise).
+     *
+     * Publishes one detection record per complete window (features, reference
+     * detector, results); then, if the sensor is silent, enters Fault and
+     * requests the stop of the acquisition from acquire(); else follows the
+     * transport: Running to Degraded when it is no longer connected, Degraded to
+     * Running when it is again. Never calls the sensor.
+     */
+    void process();
 
     /**
      * @brief Recovery command: from Fault only, back to Initializing, then the
-     * start-up sequence again with the configuration of start().
+     * start-up sequence again with the configuration of start(). Like start(),
+     * called while the acquisition side is idle: before the threads run, or on a
+     * single thread (the command path between threads comes with the
+     * diagnostic shell).
      * @retval InvalidArgument Not in Fault; nothing changed.
      * @return Otherwise, as start().
      */
@@ -122,6 +143,8 @@ class Application
     std::uint32_t windows_processed_count_{}; ///< Windows analysed and published; saturates.
     /// Window buffer, sized for the longest window: lives with the object, not on a thread stack.
     std::array<Sample, kMaxWindowLength> window_;
+    std::atomic<bool> acquisition_stop_requested_{
+        false}; ///< Raised by process(), taken by acquire().
 };
 
 } // namespace ef::core

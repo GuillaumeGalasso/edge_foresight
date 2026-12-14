@@ -65,10 +65,12 @@ class Acquisition
      */
     Status stop();
 
-    /// Collects the samples available; see SampleCollector::collect().
+    /// Collects the samples available, and detects the silence; see SampleCollector::collect().
+    /// Producer side: on the acquisition thread, with start() and stop().
     Status collect();
 
-    /// Delivers the next complete window; see Windower::next_window().
+    /// Delivers the next complete window; see Windower::next_window(). Consumer side: on the
+    /// processing thread.
     Status next_window(std::span<Sample> window, WindowInfo& info, bool& ready);
 
     /// @return True between a successful start() and stop().
@@ -77,7 +79,8 @@ class Acquisition
     /// @return Health counters of the collector.
     [[nodiscard]] AcquisitionCounters counters() const;
 
-    /// @return State of the sensor.
+    /// @return State of the sensor: Silent first, then the state seen by the collector. May be
+    /// called from another thread than collect(), at any time.
     [[nodiscard]] SensorFault fault() const;
 
     /// @return Highest fill level of the ring buffer since construction.
@@ -93,7 +96,7 @@ class Acquisition
     std::chrono::microseconds last_received_sample_time_us_{0};
     std::chrono::microseconds silence_threshold_us_{0};
     std::uint32_t silence_periods_count_{};
-    bool silence_ongoing_{false};
+    std::atomic<bool> silence_ongoing_{false};
 };
 
 } // namespace ef::core

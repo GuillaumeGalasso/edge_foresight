@@ -6,7 +6,8 @@
 /**
  * @file test_application.cpp
  * @brief Unit tests of the application: start-up sequence and its failures,
- *        one detection per window, silent sensor, link, recovery, log.
+ *        one detection per window, silent sensor, link, recovery, log, and the
+ *        split between the acquisition side and the processing side.
  */
 
 #include <array>
@@ -89,14 +90,36 @@ void load_vibration(FakeSensor& sensor, std::int16_t amplitude_mg)
     sensor.load(std::span<const Sample>{samples.data(), samples.size()});
 }
 
+/// One step of both threads on the test thread: acquire(), process(), then once more acquire()
+/// in Fault, which applies a stop that process() requested (nothing to do otherwise).
+void step(Rig& rig)
+{
+    rig.app.acquire();
+    rig.app.process();
+    if (rig.app.state() == OperatingState::Fault)
+    {
+        rig.app.acquire();
+    }
+}
+
 /// Calls step() until the sensor has nothing left, then once more.
 void run(Rig& rig)
 {
     for (std::size_t call = 0; (call < 100U) && (rig.sensor.remaining() > 0U); ++call)
     {
-        rig.app.step();
+        step(rig);
     }
-    rig.app.step();
+    step(rig);
+}
+
+/// Calls acquire() until the sensor has nothing left, then once more.
+void acquire_all(Rig& rig)
+{
+    for (std::size_t call = 0; (call < 100U) && (rig.sensor.remaining() > 0U); ++call)
+    {
+        rig.app.acquire();
+    }
+    rig.app.acquire();
 }
 
 } // namespace
@@ -224,7 +247,7 @@ ZTEST(application, test_silent_sensor_enters_fault_and_stops_the_acquisition)
     run(rig);
 
     zassert_equal(rig.clock.advance(kSilence), Status::Ok);
-    rig.app.step();
+    step(rig);
 
     zassert_equal(rig.app.state(), OperatingState::Fault);
     zassert_equal(rig.app.last_event(), StateEvent::SensorSilent);
@@ -232,7 +255,7 @@ ZTEST(application, test_silent_sensor_enters_fault_and_stops_the_acquisition)
 
     // Nothing more happens in Fault.
     const std::size_t published = rig.transport.detection_count();
-    rig.app.step();
+    step(rig);
     zassert_equal(rig.transport.detection_count(), published);
     zassert_equal(rig.app.state(), OperatingState::Fault);
 }
@@ -244,7 +267,7 @@ ZTEST(application, test_link_loss_and_return_switch_between_running_and_degraded
     zassert_equal(rig.app.start(kConfig), Status::Ok);
 
     rig.transport.set_connected(false);
-    rig.app.step();
+    step(rig);
     zassert_equal(rig.app.state(), OperatingState::Degraded);
     zassert_equal(rig.app.last_event(), StateEvent::LinkLost);
 
@@ -254,7 +277,7 @@ ZTEST(application, test_link_loss_and_return_switch_between_running_and_degraded
     zassert_equal(rig.transport.detection_count(), 3U, "no detection while degraded");
 
     rig.transport.set_connected(true);
-    rig.app.step();
+    step(rig);
     zassert_equal(rig.app.state(), OperatingState::Running);
     zassert_equal(rig.app.last_event(), StateEvent::LinkRestored);
 }
@@ -282,7 +305,7 @@ ZTEST(application, test_recovery_after_a_silence_starts_again)
     static Rig rig;
     zassert_equal(rig.app.start(kConfig), Status::Ok);
     zassert_equal(rig.clock.advance(kSilence), Status::Ok);
-    rig.app.step();
+    step(rig);
     zassert_equal(rig.app.state(), OperatingState::Fault);
 
     zassert_equal(rig.app.recover(), Status::Ok);
@@ -316,4 +339,85 @@ ZTEST(application, test_state_changes_are_logged_under_the_app_module)
     zassert_true(rig.log.count(Severity::Error) >= 1U, "the entry into Fault was not an error");
     zassert_true(rig.log.last_module() == "app", "last message from %.*s",
                  static_cast<int>(rig.log.last_module().size()), rig.log.last_module().data());
+}
+
+// ---- Acquisition and processing sides (two threads) ----
+
+/// @relation(SW-APP-007, scope=function)
+ZTEST(application, test_process_never_calls_the_sensor)
+{
+    static Rig rig;
+    load_vibration(rig.sensor, 3);
+    zassert_equal(rig.app.start(kConfig), Status::Ok);
+
+    rig.app.process();
+
+    zassert_equal(rig.sensor.read_calls(), 0U, "process() read the sensor");
+    zassert_equal(rig.sensor.remaining(), samples.size());
+}
+
+/// @relation(SW-APP-007, scope=function)
+ZTEST(application, test_acquire_collects_but_publishes_nothing)
+{
+    static Rig rig;
+    load_vibration(rig.sensor, 3);
+    zassert_equal(rig.app.start(kConfig), Status::Ok);
+
+    acquire_all(rig);
+
+    zassert_equal(rig.sensor.remaining(), 0U, "acquire() did not collect every sample");
+    zassert_equal(rig.transport.detection_count(), 0U, "acquire() published a record");
+    zassert_equal(rig.app.windows_processed(), 0U);
+    zassert_equal(rig.app.state_changes(), 1U, "acquire() changed the state");
+}
+
+/// @relation(SW-APP-007, scope=function)
+ZTEST(application, test_process_publishes_the_windows_collected_by_acquire)
+{
+    static Rig rig;
+    load_vibration(rig.sensor, 3);
+    zassert_equal(rig.app.start(kConfig), Status::Ok);
+    acquire_all(rig);
+
+    rig.app.process();
+
+    // 2048 samples, windows of 1024 every 512: three windows, all in one call.
+    zassert_equal(rig.transport.detection_count(), 3U);
+    zassert_equal(rig.app.windows_processed(), 3U);
+}
+
+/// @relation(SW-APP-004, scope=function)
+/// @relation(SW-APP-007, scope=function)
+ZTEST(application, test_silence_seen_by_process_is_stopped_by_acquire)
+{
+    static Rig rig;
+    zassert_equal(rig.app.start(kConfig), Status::Ok);
+    zassert_equal(rig.clock.advance(kSilence), Status::Ok);
+    rig.app.acquire(); // detects the silence
+
+    rig.app.process();
+
+    zassert_equal(rig.app.state(), OperatingState::Fault);
+    zassert_equal(rig.app.last_event(), StateEvent::SensorSilent);
+    zassert_true(rig.sensor.started(), "process() stopped the sensor itself");
+
+    rig.app.acquire();
+
+    zassert_false(rig.sensor.started(), "acquire() did not apply the stop");
+    const std::size_t reads = rig.sensor.read_calls();
+    rig.app.acquire();
+    zassert_equal(rig.sensor.read_calls(), reads, "acquire() read a stopped sensor");
+}
+
+/// @relation(SW-APP-007, scope=function)
+ZTEST(application, test_acquire_does_nothing_when_the_start_failed)
+{
+    static Rig rig;
+    rig.sensor.fail_next_start(Status::IoError);
+    zassert_equal(rig.app.start(kConfig), Status::IoError);
+
+    rig.app.acquire();
+
+    zassert_equal(rig.sensor.read_calls(), 0U);
+    zassert_equal(rig.app.state(), OperatingState::Fault);
 }
