@@ -15,6 +15,7 @@
 #ifndef CORE_RESULTS_HPP
 #define CORE_RESULTS_HPP
 
+#include <atomic>
 #include <cstdint>
 
 #include "core/acquisition_types.hpp"
@@ -52,14 +53,15 @@ class Results
     void publish(const WindowInfo& info, const DetectorResult& result, const Detector& detector);
 
     /// @return Records passed to the transport since construction; saturates at its maximum.
+    /// May be called from another thread than publish().
     [[nodiscard]] std::uint32_t published_count() const;
 
     /// @return Records dropped by the transport since its start (from the transport port).
     [[nodiscard]] std::uint32_t dropped_count() const;
 
   private:
-    Transport& transport_;            ///< Not owned.
-    std::uint32_t published_count_{}; ///< Records passed to the transport; saturates.
+    Transport& transport_;                          ///< Not owned.
+    std::atomic<std::uint32_t> published_count_{0}; ///< Records passed to the transport; saturates.
 };
 
 } // namespace ef::core

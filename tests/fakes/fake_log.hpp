@@ -44,7 +44,13 @@ class FakeLog final : public Log
     /// @copydoc ef::Log::dropped_count
     [[nodiscard]] std::uint32_t dropped_count() const override
     {
-        return 0;
+        return dropped_count_;
+    }
+
+    /// Sets what dropped_count() returns, as if the log had dropped messages.
+    void set_dropped_count(std::uint32_t count)
+    {
+        dropped_count_ = count;
     }
 
     /// @return Number of messages logged with @p severity since construction or clear().
@@ -77,6 +83,7 @@ class FakeLog final : public Log
     std::size_t last_module_size_{0};               ///< Characters used in last_module_.
     std::array<char, kMaxText> last_message_{};     ///< Copy of the last message text.
     std::size_t last_message_size_{0};              ///< Characters used in last_message_.
+    std::uint32_t dropped_count_{0};                ///< Returned by dropped_count().
 };
 
 } // namespace ef::test

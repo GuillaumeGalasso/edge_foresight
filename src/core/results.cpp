@@ -7,9 +7,9 @@
  * @file results.cpp
  * @brief Detection records and their publication.
  */
-#include <limits>
 
 #include "core/results.hpp"
+#include "core/saturating.hpp"
 
 namespace ef::core
 {
@@ -29,16 +29,13 @@ void Results::publish(const WindowInfo& info, const DetectorResult& result,
 
     transport_.publish(detection_status);
 
-    if (published_count_ < std::numeric_limits<std::uint32_t>::max())
-    {
-        published_count_++;
-    }
+    saturating_increment(published_count_);
 }
 
 /// @relation(SW-RES-002, scope=function)
 std::uint32_t Results::published_count() const
 {
-    return published_count_;
+    return published_count_.load(std::memory_order_relaxed);
 }
 
 /// @relation(SW-RES-002, scope=function)

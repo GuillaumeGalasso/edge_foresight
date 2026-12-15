@@ -18,4 +18,13 @@ config EF_BUILD_CONFIG_NAME
 	  Name of the build configuration, derived from EF_BUILD_PROD.
 	  Do not set it in a .conf file.
 
+config EF_HEALTH_PERIOD_S
+	int "Period of the health record, in seconds"
+	range 1 3600
+	default 10
+	help
+	  Period of the health thread: one health record is built and
+	  published at each period (SW-HLTH-004, TBD-08 of the system
+	  requirements).
+
 source "Kconfig.zephyr"

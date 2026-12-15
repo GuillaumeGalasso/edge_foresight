@@ -78,7 +78,25 @@ Detection goes on in Degraded: only the link to the upper layer is missing, and 
 - **Period of the acquisition thread**: 10 ms. One `collect()` reads at most 8 × 32 = 256 samples; a period longer than about 250 ms at 1 kHz makes the acquisition fall behind the sensor.
 - It is the only place that knows the concrete types (Zephyr adapters, replay, core): the rest of the code knows only the ports, so the replay is replaced by the accelerometer, or the console by the robotics transport, in this file only.
 
-## 6. Who owns what, who calls what
+## 6. Health
+
+The application does not know the health component. It gives its status, `status()`: its counters and its state (`CoreStatus`), each read whole from its atomic. The composition root owns the health component (`HealthMonitor`), and the health thread calls `monitor.publish(app.status())`: the health component adds the uptime and the losses of the log and transport ports, builds the health record, and publishes it. Health is an observation of the application from outside, not a part of its processing: the diagnostic shell will read `status()` the same way.
+
+| Field of the record | Source |
+|---|---|
+| Samples acquired | Collector, saturating count of the samples received |
+| Samples lost | Sequence gaps + overflow drops |
+| Windows processed, detections published | Application, results |
+| Log messages dropped, publications dropped | Log port, transport port |
+| Errors: sensor | Read errors + silences |
+| Errors: acquisition | Gap events + overflow episodes (one per event, whatever its size) |
+| Errors: detector | Windows whose features or detection failed |
+| Errors: transport, log | 0: the ports report no error of their own, only their losses above |
+| State, model version, uptime | State machine, detector, clock |
+
+Every counter saturates (`core/saturating.hpp`); the sums too. The sample count used for activity detection (`samples_received`) is the only one that wraps; the record shows its saturating twin.
+
+## 7. Who owns what, who calls what
 
 ```mermaid
 flowchart TB
@@ -93,6 +111,7 @@ flowchart TB
         feat["compute_features()"]
         det["ReferenceDetector"]
         res["Results"]
+        hm["HealthMonitor"]
     end
     subgraph ports["Ports"]
         ps["Sensor"]
@@ -101,13 +120,17 @@ flowchart TB
         pt["Transport"]
     end
 
-    main -- "builds, start / recover; threads: acquire / process" --> app
+    main -- "builds, start / recover; threads: acquire / process / status" --> app
+    main -- "builds; health thread: publish(app.status())" --> hm
     app -- "owns, handle()" --> sm
     app -- "owns, collect / next_window / fault" --> acq
     app -- "calls on each window" --> feat
     app -- "owns, detect()" --> det
     app -- "owns, publish()" --> res
     app -- "connected()" --> pt
+    hm -- "publish(), dropped_count()" --> pt
+    hm -- "dropped_count()" --> pl
+    hm -- "now_us()" --> pc
     acq -- owns --> col
     acq -- owns --> ring
     acq -- owns --> win
@@ -125,7 +148,7 @@ flowchart TB
 - **Logs**: one `ModuleLog` per module over the same log port. The acquisition builds its own (`acq`); the state machine is part of the application and logs under the module of its owner (`app`).
 - **Counters**: each module keeps its own (collector, acquisition, results, state machine, application); the health record of a later ticket gathers them without copying them.
 
-## 7. Known limitations and open points
+## 8. Known limitations and open points
 
 - `samples_received` wraps after about 50 days at 1 kHz; activity detection compares two values with `!=` and stays correct across the wrap, but a health counter built on it must not show it as is (health ticket, robustness in M2).
 - The name `Application` is too generic for a class of the core: it gathers the processing chain and the supervision of the modes. The threads split its step into `acquire()` and `process()`; splitting the class itself, for example into a pipeline and a supervisor, is left for after the first checkpoint.

@@ -14,6 +14,7 @@
 #ifndef CORE_STATE_MACHINE_HPP
 #define CORE_STATE_MACHINE_HPP
 
+#include <atomic>
 #include <cstdint>
 
 #include "core/module_log.hpp"
@@ -73,19 +74,23 @@ class StateMachine
      */
     Status handle(StateEvent event);
 
-    /// @return Current operating state; Initializing at construction.
+    /// @return Current operating state; Initializing at construction. May be called from
+    /// another thread than handle().
     [[nodiscard]] OperatingState state() const;
 
-    /// @return Event of the last change; PowerOn before any change.
+    /// @return Event of the last change; PowerOn before any change. May be called from another
+    /// thread than handle().
     [[nodiscard]] StateEvent last_event() const;
 
-    /// @return Number of state changes since construction; saturates at its maximum.
+    /// @return Number of state changes since construction; saturates at its maximum. May be
+    /// called from another thread than handle().
     [[nodiscard]] std::uint32_t state_changes() const;
 
   private:
-    ef::OperatingState state_{ef::OperatingState::Initializing};
-    ef::core::StateEvent last_event_{ef::core::StateEvent::PowerOn};
-    std::uint32_t state_changes_count_{0};
+    // Written by handle() only (one thread), readable from any thread: atomic, relaxed.
+    std::atomic<ef::OperatingState> state_{ef::OperatingState::Initializing};
+    std::atomic<ef::core::StateEvent> last_event_{ef::core::StateEvent::PowerOn};
+    std::atomic<std::uint32_t> state_changes_count_{0};
     ModuleLog& log_;
 };
 

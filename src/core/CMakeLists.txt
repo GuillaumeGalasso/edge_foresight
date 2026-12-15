@@ -38,6 +38,7 @@ add_library(ef_core STATIC
   module_log.cpp
   sample_collector.cpp
   windower.cpp
+  health_monitor.cpp
   acquisition.cpp
   features.cpp
   reference_detector.cpp

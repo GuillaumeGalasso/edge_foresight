@@ -70,22 +70,31 @@ class SampleCollector
      */
     Status collect();
 
-    /// @return Health counters, cumulative since construction.
+    /// @return Health counters, cumulative since construction. May be called from another
+    /// thread than collect(), at any time: each counter is read whole, the set is not a
+    /// snapshot taken at one instant.
     [[nodiscard]] CollectorCounters counters() const;
 
     /// @return State of the sensor. May be called from another thread than collect().
     [[nodiscard]] SensorFault fault() const;
 
   private:
-    Sensor& sensor_;               ///< Not owned.
-    SampleRing& ring_;             ///< Not owned; pushed into only.
-    ModuleLog& log_;               ///< Not owned.
-    bool running_{false};          ///< Between a successful start() and stop().
-    CollectorCounters counters_{}; ///< Cumulative since construction.
+    Sensor& sensor_;      ///< Not owned.
+    SampleRing& ring_;    ///< Not owned; pushed into only.
+    ModuleLog& log_;      ///< Not owned.
+    bool running_{false}; ///< Between a successful start() and stop().
     std::atomic<SensorFault> fault_{SensorFault::None}; ///< State of the sensor.
     std::uint32_t last_received_seq_num_{0};            ///< Number of the last sample received.
     bool first_sample_arrived_{false};                  ///< False until the reference of this run.
     bool overflowing_{false};                           ///< Inside an overflow episode.
+
+    std::atomic<std::uint32_t> sequence_gaps_{0};
+    std::atomic<std::uint32_t> overflow_drops_{0};
+    std::atomic<std::uint32_t> read_errors_{0};
+    std::atomic<std::uint32_t> samples_received_{0}; // boucle, ne sature pas
+    std::atomic<std::uint32_t> samples_acquired_{0};
+    std::atomic<std::uint32_t> gap_events_{0};
+    std::atomic<std::uint32_t> overflow_episodes_{0};
 };
 
 } // namespace ef::core

@@ -11,10 +11,10 @@
 #include "core/application.hpp"
 
 #include <cstdint>
-#include <limits>
 #include <span>
 
 #include "core/features.hpp"
+#include "core/saturating.hpp"
 
 namespace ef::core
 {
@@ -116,11 +116,12 @@ void Application::process()
 
                 if (status == Status::Ok)
                 {
-                    if (windows_processed_count_ < std::numeric_limits<std::uint32_t>::max())
-                    {
-                        windows_processed_count_++;
-                    }
+                    saturating_increment(windows_processed_count_);
                     results_.publish(window_info, window_result, detector_);
+                }
+                else
+                {
+                    saturating_increment(detection_errors_count_);
                 }
             }
         } while (window_ready);
@@ -177,9 +178,27 @@ std::uint32_t Application::state_changes() const
     return state_machine_.state_changes();
 }
 
+/// @relation(SW-HLTH-001, scope=function)
+CoreStatus Application::status() const
+{
+    return CoreStatus{
+        .acquisition = acquisition_.counters(),
+        .windows_processed = windows_processed(),
+        .detection_errors = detection_errors(),
+        .detections_published = results_.published_count(),
+        .model_version = detector_.model_version(),
+        .state = state(),
+    };
+}
+
+std::uint32_t Application::detection_errors() const
+{
+    return detection_errors_count_.load(std::memory_order_relaxed);
+}
+
 std::uint32_t Application::windows_processed() const
 {
-    return windows_processed_count_;
+    return windows_processed_count_.load(std::memory_order_relaxed);
 }
 
 } // namespace ef::core

@@ -1,6 +1,9 @@
 # temporary folders
 private/
 output/
+
+# Patches exchanged during a ticket, applied then deleted
+*.patch
 TICKET.md
 
 # Zephyr / west builds

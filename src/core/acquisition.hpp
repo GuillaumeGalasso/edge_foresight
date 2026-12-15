@@ -76,7 +76,8 @@ class Acquisition
     /// @return True between a successful start() and stop().
     [[nodiscard]] bool running() const;
 
-    /// @return Health counters of the collector.
+    /// @return Health counters of the collector and of the acquisition. May be called from
+    /// another thread than collect(), at any time (see SampleCollector::counters()).
     [[nodiscard]] AcquisitionCounters counters() const;
 
     /// @return State of the sensor: Silent first, then the state seen by the collector. May be
@@ -95,7 +96,7 @@ class Acquisition
     Windower windower_;         ///< Consumer: refers to ring_.
     std::chrono::microseconds last_received_sample_time_us_{0};
     std::chrono::microseconds silence_threshold_us_{0};
-    std::uint32_t silence_periods_count_{};
+    std::atomic<std::uint32_t> silence_periods_count_{0};
     std::atomic<bool> silence_ongoing_{false};
 };
 

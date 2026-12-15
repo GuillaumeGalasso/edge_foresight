@@ -7,7 +7,7 @@
  * @file test_application.cpp
  * @brief Unit tests of the application: start-up sequence and its failures,
  *        one detection per window, silent sensor, link, recovery, log, and the
- *        split between the acquisition side and the processing side.
+ *        split between the acquisition side and the processing side, status.
  */
 
 #include <array>
@@ -21,6 +21,7 @@
 
 #include "core/acquisition_types.hpp"
 #include "core/application.hpp"
+#include "core/core_status.hpp"
 #include "core/state_machine.hpp"
 #include "fakes/fake_clock.hpp"
 #include "fakes/fake_log.hpp"
@@ -41,6 +42,7 @@ using ef::Severity;
 using ef::Status;
 using ef::core::Application;
 using ef::core::ApplicationConfig;
+using ef::core::CoreStatus;
 using ef::core::StateEvent;
 using ef::test::FakeClock;
 using ef::test::FakeLog;
@@ -420,4 +422,57 @@ ZTEST(application, test_acquire_does_nothing_when_the_start_failed)
 
     zassert_equal(rig.sensor.read_calls(), 0U);
     zassert_equal(rig.app.state(), OperatingState::Fault);
+}
+
+// ---- Status of the core, for the health thread ----
+
+/// @relation(SW-HLTH-001, scope=function)
+/// @relation(SW-HLTH-003, scope=function)
+ZTEST(application, test_status_before_start_is_initializing_and_empty)
+{
+    static Rig rig;
+
+    const CoreStatus status = rig.app.status();
+
+    zassert_equal(status.state, OperatingState::Initializing);
+    zassert_equal(status.windows_processed, 0U);
+    zassert_equal(status.detections_published, 0U);
+    zassert_equal(status.acquisition.collector.samples_acquired, 0U);
+    zassert_equal(rig.transport.health_count(), 0U, "status() published a record");
+}
+
+/// @relation(SW-HLTH-001, scope=function)
+/// @relation(SW-HLTH-003, scope=function)
+ZTEST(application, test_status_reports_the_work_of_both_sides)
+{
+    static Rig rig;
+    load_vibration(rig.sensor, 3);
+    zassert_equal(rig.app.start(kConfig), Status::Ok);
+    run(rig);
+
+    const CoreStatus status = rig.app.status();
+
+    zassert_equal(status.state, OperatingState::Running);
+    zassert_equal(status.acquisition.collector.samples_acquired, samples.size());
+    zassert_equal(status.windows_processed, 3U);
+    zassert_equal(status.detections_published, 3U);
+    zassert_equal(status.detection_errors, 0U);
+    zassert_equal(status.model_version.major, 0U);
+    zassert_equal(status.model_version.minor, 0U);
+    zassert_equal(status.model_version.patch, 0U);
+}
+
+/// @relation(SW-HLTH-001, scope=function)
+ZTEST(application, test_status_reports_the_silence_and_the_fault)
+{
+    static Rig rig;
+    zassert_equal(rig.app.start(kConfig), Status::Ok);
+    zassert_equal(rig.clock.advance(kSilence), Status::Ok);
+    step(rig);
+
+    const CoreStatus status = rig.app.status();
+
+    zassert_equal(status.state, OperatingState::Fault);
+    zassert_equal(status.acquisition.silences, 1U, "silence not counted");
+    zassert_equal(status.acquisition.collector.read_errors, 0U);
 }

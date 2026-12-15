@@ -6,7 +6,8 @@
 /**
  * @file test_sample_collector.cpp
  * @brief Unit tests of the sample collector: start and stop of the sensor,
- *        transfer to the ring buffer, sequence check, overflow, read errors.
+ *        transfer to the ring buffer, sequence check, overflow, read errors,
+ *        health counters.
  *
  * The fake sensor returns the samples loaded by the test, sequence numbers
  * included, so each test feeds the exact numbering it needs: a gap, a wrap of
@@ -461,4 +462,63 @@ ZTEST(sample_collector, test_received_samples_are_counted_dropped_ones_included)
     zassert_true(collect_all(collector, sensor), "collect() failed or blocked");
 
     zassert_equal(collector.counters().samples_received, kRingCapacity + 500U);
+}
+
+/// @relation(SW-HLTH-001, scope=function)
+ZTEST(sample_collector, test_acquired_samples_count_like_the_received_ones)
+{
+    FakeSensor sensor;
+    FakeLog log;
+    ModuleLog module_log{log, LogModule::Acquisition};
+    SampleCollector collector{sensor, ring, module_log};
+    sensor.load(consecutive(0, kRingCapacity + 500U));
+    zassert_equal(collector.start(kConfig), Status::Ok);
+
+    zassert_true(collect_all(collector, sensor), "collect() failed or blocked");
+
+    zassert_equal(collector.counters().samples_acquired, kRingCapacity + 500U);
+}
+
+/// @relation(SW-HLTH-001, scope=function)
+ZTEST(sample_collector, test_each_gap_counts_one_event_whatever_its_size)
+{
+    FakeSensor sensor;
+    FakeLog log;
+    ModuleLog module_log{log, LogModule::Acquisition};
+    SampleCollector collector{sensor, ring, module_log};
+    // 3 and 4 are missing, then 7, 8 and 9: two gaps, five lost samples.
+    sensor.load(numbered({1, 2, 5, 6, 10}));
+    zassert_equal(collector.start(kConfig), Status::Ok);
+
+    zassert_equal(collector.collect(), Status::Ok);
+
+    zassert_equal(collector.counters().gap_events, 2U);
+    zassert_equal(collector.counters().sequence_gaps, 5U);
+}
+
+/// @relation(SW-HLTH-001, scope=function)
+ZTEST(sample_collector, test_each_overflow_episode_counts_once)
+{
+    FakeSensor sensor;
+    FakeLog log;
+    ModuleLog module_log{log, LogModule::Acquisition};
+    SampleCollector collector{sensor, ring, module_log};
+    zassert_equal(collector.start(kConfig), Status::Ok);
+
+    // First episode: 500 samples dropped.
+    sensor.load(consecutive(0, kRingCapacity + 500U));
+    zassert_true(collect_all(collector, sensor));
+    zassert_equal(collector.counters().overflow_episodes, 1U, "one per dropped sample?");
+
+    // The consumer frees the ring: the next sample ends the episode.
+    ring.discard_all();
+    sensor.load(consecutive(kRingCapacity + 500U, 1U));
+    zassert_equal(collector.collect(), Status::Ok);
+    zassert_equal(collector.counters().overflow_episodes, 1U);
+
+    // Second episode.
+    sensor.load(consecutive(kRingCapacity + 501U, kRingCapacity + 10U));
+    zassert_true(collect_all(collector, sensor));
+    zassert_equal(collector.counters().overflow_episodes, 2U);
+    zassert_equal(collector.counters().gap_events, 0U, "dropped samples counted as gaps");
 }

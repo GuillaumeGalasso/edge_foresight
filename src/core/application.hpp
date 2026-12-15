@@ -14,6 +14,7 @@
  * @relation(SW-APP-004, scope=file)
  * @relation(SW-APP-005, scope=file)
  * @relation(SW-APP-007, scope=file)
+ * @relation(SW-HLTH-003, scope=file)
  */
 
 #ifndef CORE_APPLICATION_HPP
@@ -24,6 +25,7 @@
 
 #include "core/acquisition.hpp"
 #include "core/acquisition_types.hpp"
+#include "core/core_status.hpp"
 #include "core/reference_detector.hpp"
 #include "core/results.hpp"
 #include "core/state_machine.hpp"
@@ -53,7 +55,10 @@ struct ApplicationConfig
  * process(), and each touches only its own side (one thread may also call
  * both in turn); they meet in the ring buffer of the acquisition (single producer,
  * single consumer), in the state of the sensor (atomic), and in a stop request
- * (atomic, from process() to acquire()). The log, the clock and the transport
+ * (atomic, from process() to acquire()). Any other thread (health, shell) may
+ * call status() or the accessors: they only read counters and the state, each
+ * written by one thread and readable from any (atomic). The application does
+ * not know the health component: the composition root gives it status(). The log, the clock and the transport
  * are ready before construction (composition root); the transport may be called
  * from several threads. Not copyable; the ports must outlive it.
  */
@@ -119,6 +124,17 @@ class Application
      */
     Status recover();
 
+    /**
+     * @brief Status of the core: its counters and its state, for whoever
+     * observes it (the health thread, later the diagnostic shell). Reads only;
+     * never blocks; may be called from any thread at any time, also before
+     * start() and in Fault.
+     * @return Counters and state, each read whole; not a snapshot of one instant.
+     */
+    [[nodiscard]] CoreStatus status() const;
+
+    // The accessors below may be called from any thread.
+
     /// @return Current operating state.
     [[nodiscard]] OperatingState state() const;
 
@@ -131,6 +147,9 @@ class Application
     /// @return Windows analysed by the detector since construction; saturates.
     [[nodiscard]] std::uint32_t windows_processed() const;
 
+    /// @return Windows skipped because their features or their detection failed; saturates.
+    [[nodiscard]] std::uint32_t detection_errors() const;
+
   private:
     // Declaration order is construction order: log_ before state_machine_, which keeps it.
     Acquisition acquisition_;      ///< Sensor, ring buffer and windows.
@@ -140,7 +159,8 @@ class Application
     StateMachine state_machine_;   ///< Operating state; every change goes through it.
     Transport& transport_;         ///< Watched for the link (connected()).
     ApplicationConfig config_{};   ///< Last configuration given to start(), for recover().
-    std::uint32_t windows_processed_count_{}; ///< Windows analysed and published; saturates.
+    std::atomic<std::uint32_t> windows_processed_count_{0}; ///< Windows analysed and published.
+    std::atomic<std::uint32_t> detection_errors_count_{0};  ///< Windows skipped on a failure.
     /// Window buffer, sized for the longest window: lives with the object, not on a thread stack.
     std::array<Sample, kMaxWindowLength> window_;
     std::atomic<bool> acquisition_stop_requested_{
