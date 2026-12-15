@@ -35,8 +35,13 @@ inline constexpr std::uint32_t kCounterMax = std::numeric_limits<std::uint32_t>:
  */
 [[nodiscard]] constexpr std::uint32_t saturating_add(std::uint32_t a, std::uint32_t b)
 {
-    (void)b;
-    return a;
+    std::uint32_t res = kCounterMax;
+    if (a <= (kCounterMax - b))
+    {
+        res = a + b;
+    }
+
+    return res;
 }
 
 /**
@@ -51,8 +56,8 @@ inline constexpr std::uint32_t kCounterMax = std::numeric_limits<std::uint32_t>:
  */
 inline void saturating_increment(std::atomic<std::uint32_t>& counter, std::uint32_t amount = 1)
 {
-    (void)counter;
-    (void)amount;
+    counter.store(saturating_add(counter.load(std::memory_order_relaxed), amount),
+                  std::memory_order_relaxed);
 }
 
 } // namespace ef::core
