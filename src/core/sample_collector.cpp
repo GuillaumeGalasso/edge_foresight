@@ -8,11 +8,12 @@
  * @brief Collection of the samples: read, sequence check, push or drop.
  */
 
-#include "core/sample_collector.hpp"
-
 #include <array>
 #include <cstddef>
 #include <cstdint>
+
+#include "core/sample_collector.hpp"
+#include "core/saturating.hpp"
 
 namespace
 {
@@ -83,7 +84,7 @@ Status SampleCollector::collect()
 
             if (status != Status::Ok)
             {
-                counters_.read_errors++;
+                saturating_increment(read_errors_, 1);
                 if (fault_.load(std::memory_order_acquire) == SensorFault::None)
                 {
                     log_.error("Sensor read IoError");
@@ -93,8 +94,9 @@ Status SampleCollector::collect()
             }
             else
             {
-                // Increment the received samples counter
-                counters_.samples_received += nb_samples_read;
+                // Increment the received samples counters
+                samples_received_ += nb_samples_read;
+                saturating_increment(samples_acquired_, nb_samples_read);
 
                 if (fault_.load(std::memory_order_acquire) != SensorFault::None)
                 {
@@ -121,7 +123,8 @@ Status SampleCollector::collect()
 
                 if ((gap > 1) && (gap < kMaxForwardGap))
                 {
-                    counters_.sequence_gaps += (gap - 1);
+                    saturating_increment(sequence_gaps_, gap - 1);
+                    saturating_increment(gap_events_, 1);
                 }
 
                 last_received_seq_num_ = seq_num;
@@ -139,10 +142,11 @@ Status SampleCollector::collect()
                 }
                 else
                 {
-                    counters_.overflow_drops++;
+                    saturating_increment(overflow_drops_, 1);
                     if (!overflowing_)
                     {
                         overflowing_ = true;
+                        saturating_increment(overflow_episodes_, 1);
                         log_.warning("Ring buffer overflow");
                     }
                 }
@@ -157,7 +161,14 @@ Status SampleCollector::collect()
 /// @relation(SW-ACQ-003, scope=function)
 CollectorCounters SampleCollector::counters() const
 {
-    return counters_;
+    constexpr auto kOrder = std::memory_order_relaxed;
+    return CollectorCounters{.sequence_gaps = sequence_gaps_.load(kOrder),
+                             .overflow_drops = overflow_drops_.load(kOrder),
+                             .read_errors = read_errors_.load(kOrder),
+                             .samples_received = samples_received_.load(kOrder),
+                             .samples_acquired = samples_acquired_.load(kOrder),
+                             .gap_events = gap_events_.load(kOrder),
+                             .overflow_episodes = overflow_episodes_.load(kOrder)};
 }
 SensorFault SampleCollector::fault() const
 {
