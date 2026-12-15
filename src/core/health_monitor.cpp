@@ -15,8 +15,6 @@
 namespace ef::core
 {
 
-// TODO: ton code (ticket 13, step 3). These bodies only make the tests build.
-
 HealthMonitor::HealthMonitor(const Clock& clock, const Log& log, Transport& transport)
     : clock_(clock), log_(log), transport_(transport)
 {

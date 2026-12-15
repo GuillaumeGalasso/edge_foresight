@@ -170,7 +170,7 @@ TITLE: Health
 
 [REQUIREMENT]
 UID: SW-HLTH-001
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Counters
 STATEMENT: >>>
@@ -182,7 +182,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-HLTH-002
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Counter behaviour
 STATEMENT: >>>
@@ -197,7 +197,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-HLTH-003
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Health record
 STATEMENT: >>>
@@ -211,7 +211,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-HLTH-004
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Periodic health publication
 STATEMENT: >>>

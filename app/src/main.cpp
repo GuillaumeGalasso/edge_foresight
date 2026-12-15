@@ -6,11 +6,13 @@
 /**
  * @file main.cpp
  * @brief Composition root of the device firmware: builds the adapters and the
- * application, starts it, then starts the acquisition, processing and
- * communication threads (concurrency note).
+ * application and the health component, starts the application, then starts
+ * the threads: acquisition and processing if the start succeeded, communication
+ * and health in all cases (concurrency note).
  *
  * @relation(SW-APP-001, scope=file)
  * @relation(SW-APP-007, scope=file)
+ * @relation(SW-HLTH-004, scope=file)
  */
 
 #include <zephyr/app_version.h>
@@ -50,7 +52,8 @@ constexpr std::int32_t kAcquisitionPeriodMs = 10;
 /// Pause of the communication thread: at most one detection record waits between two flushes
 constexpr std::int32_t kCommunicationPeriodMs = 50;
 
-/// Pause of the health monitoring thread: at most one detection record waits between two flushes
+/// Pause of the health thread between two records (Kconfig EF_HEALTH_PERIOD_S). k_msleep()
+/// waits at least this long: the period drifts by up to one tick per record, harmless here
 constexpr std::int32_t kHealthMonitoringPeriodMs = (CONFIG_EF_HEALTH_PERIOD_S * MSEC_PER_SEC);
 
 constexpr core::ApplicationConfig kAppConfig = {
@@ -150,6 +153,10 @@ void communication_entry(void* p1, void* p2, void* p3)
     }
 }
 
+/// Health thread: publishes the health record built from the status of the application, then
+/// pauses. Runs in all cases, also when the start failed: the record then reports the failure.
+/// @param p1 Application.
+/// @param p2 Health component.
 void health_monitoring_entry(void* p1, void* p2, void* p3)
 {
     auto& app = *static_cast<core::Application*>(p1);
@@ -211,7 +218,7 @@ int main(void)
     k_thread_create(&health_monitoring_thread, health_monitoring_stack,
                     K_THREAD_STACK_SIZEOF(health_monitoring_stack), health_monitoring_entry, &app,
                     &health_monitor, nullptr, kHealthMonitoringThreadPriority, 0, K_NO_WAIT);
-    k_thread_name_set(&health_monitoring_thread, "health monitoring");
+    k_thread_name_set(&health_monitoring_thread, "health");
 
     // The main thread ends here; the objects are static and outlive it
     return 0;

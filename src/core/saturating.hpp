@@ -27,8 +27,6 @@ namespace ef::core
 /// Largest value of a counter.
 inline constexpr std::uint32_t kCounterMax = std::numeric_limits<std::uint32_t>::max();
 
-// TODO: ton code (ticket 13, step 1). These bodies only make the tests build.
-
 /**
  * @brief Sum of two counters, saturated.
  * @return @p a + @p b, or kCounterMax when the sum does not fit.

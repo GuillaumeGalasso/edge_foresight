@@ -178,7 +178,6 @@ std::uint32_t Application::state_changes() const
     return state_machine_.state_changes();
 }
 
-// TODO: ton code (ticket 13, step 4). This body only makes the tests build.
 /// @relation(SW-HLTH-001, scope=function)
 CoreStatus Application::status() const
 {
