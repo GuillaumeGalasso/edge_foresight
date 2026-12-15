@@ -80,7 +80,7 @@ Detection goes on in Degraded: only the link to the upper layer is missing, and 
 
 ## 6. Health
 
-The application owns a health component (`HealthMonitor`). The health thread calls `publish_health()`: the application reads its counters and its state (`CoreStatus`), the health component adds the uptime and the losses of the log and transport ports, builds the health record, and publishes it.
+The application does not know the health component. It gives its status, `status()`: its counters and its state (`CoreStatus`), each read whole from its atomic. The composition root owns the health component (`HealthMonitor`), and the health thread calls `monitor.publish(app.status())`: the health component adds the uptime and the losses of the log and transport ports, builds the health record, and publishes it. Health is an observation of the application from outside, not a part of its processing: the diagnostic shell will read `status()` the same way.
 
 | Field of the record | Source |
 |---|---|
@@ -120,14 +120,14 @@ flowchart TB
         pt["Transport"]
     end
 
-    main -- "builds, start / recover; threads: acquire / process" --> app
+    main -- "builds, start / recover; threads: acquire / process / status" --> app
+    main -- "builds; health thread: publish(app.status())" --> hm
     app -- "owns, handle()" --> sm
     app -- "owns, collect / next_window / fault" --> acq
     app -- "calls on each window" --> feat
     app -- "owns, detect()" --> det
     app -- "owns, publish()" --> res
     app -- "connected()" --> pt
-    app -- "owns, publish()" --> hm
     hm -- "publish(), dropped_count()" --> pt
     hm -- "dropped_count()" --> pl
     hm -- "now_us()" --> pc

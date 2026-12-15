@@ -25,6 +25,7 @@
 #include "adapters/zephyr/zephyr_clock.hpp"
 #include "adapters/zephyr/zephyr_log.hpp"
 #include "core/application.hpp"
+#include "core/health_monitor.hpp"
 #include "ports/sensor.hpp"
 #include "recordings/normal.hpp"
 
@@ -46,8 +47,11 @@ constexpr std::uint8_t kSilencePeriods = 100;
 /// Period of the acquisition: 10 samples at 1 kHz, far below the 256 one collect() reads at most
 constexpr std::int32_t kAcquisitionPeriodMs = 10;
 
-/// Pause of the communication loop: at most one detection record waits between two flushes
+/// Pause of the communication thread: at most one detection record waits between two flushes
 constexpr std::int32_t kCommunicationPeriodMs = 50;
+
+/// Pause of the health monitoring thread: at most one detection record waits between two flushes
+constexpr std::int32_t kHealthMonitoringPeriodMs = (CONFIG_EF_HEALTH_PERIOD_S * MSEC_PER_SEC);
 
 constexpr core::ApplicationConfig kAppConfig = {
     .acquisition = {.sensor = SensorConfig{.frequency_hz = kSampleRateHz, .range_g = kRangeG},
@@ -69,6 +73,10 @@ constexpr int kProcessingThreadPriority = 5;
 constexpr std::size_t kCommunicationThreadStackSize = 1536;
 constexpr int kCommunicationThreadPriority = 8;
 
+// Health Monitoring thread
+constexpr std::size_t kHealthMonitoringThreadStackSize = 1536;
+constexpr int kHealthMonitoringThreadPriority = 9;
+
 } // namespace
 
 // Kernel objects: Zephyr macros, at file scope
@@ -80,6 +88,9 @@ static struct k_thread processing_thread;
 
 K_THREAD_STACK_DEFINE(communication_stack, kCommunicationThreadStackSize);
 static struct k_thread communication_thread;
+
+K_THREAD_STACK_DEFINE(health_monitoring_stack, kHealthMonitoringThreadStackSize);
+static struct k_thread health_monitoring_thread;
 
 // Pace of the acquisition thread; waited for by the thread itself, no expiry callback
 K_TIMER_DEFINE(acquisition_timer, nullptr, nullptr);
@@ -139,6 +150,19 @@ void communication_entry(void* p1, void* p2, void* p3)
     }
 }
 
+void health_monitoring_entry(void* p1, void* p2, void* p3)
+{
+    auto& app = *static_cast<core::Application*>(p1);
+    auto& health = *static_cast<core::HealthMonitor*>(p2);
+    (void)p3;
+
+    while (true)
+    {
+        health.publish(app.status());
+        k_msleep(kHealthMonitoringPeriodMs);
+    }
+}
+
 } // namespace
 
 int main(void)
@@ -156,6 +180,7 @@ int main(void)
         recordings::kNormal,
         {adapter::replay::AtEnd::Restart, adapter::replay::Fault::None, 0}};
     static core::Application app{replay_sensor, system_clock, system_log, system_transport};
+    static core::HealthMonitor health_monitor(system_clock, system_log, system_transport);
 
     const Status status = app.start(kAppConfig);
 
@@ -171,19 +196,22 @@ int main(void)
                         K_THREAD_STACK_SIZEOF(processing_stack), processing_entry, &app, nullptr,
                         nullptr, kProcessingThreadPriority, 0, K_NO_WAIT);
         k_thread_name_set(&processing_thread, "processing");
-
-        k_thread_create(&communication_thread, communication_stack,
-                        K_THREAD_STACK_SIZEOF(communication_stack), communication_entry,
-                        &system_transport, nullptr, nullptr, kCommunicationThreadPriority, 0,
-                        K_NO_WAIT);
-        k_thread_name_set(&communication_thread, "communication");
     }
     else
     {
         LOG_ERR("start failed: %d", static_cast<int>(status));
     }
 
-    // TODO: ton code (ticket 13, step 5): the health thread, period CONFIG_EF_HEALTH_PERIOD_S.
+    k_thread_create(&communication_thread, communication_stack,
+                    K_THREAD_STACK_SIZEOF(communication_stack), communication_entry,
+                    &system_transport, nullptr, nullptr, kCommunicationThreadPriority, 0,
+                    K_NO_WAIT);
+    k_thread_name_set(&communication_thread, "communication");
+
+    k_thread_create(&health_monitoring_thread, health_monitoring_stack,
+                    K_THREAD_STACK_SIZEOF(health_monitoring_stack), health_monitoring_entry, &app,
+                    &health_monitor, nullptr, kHealthMonitoringThreadPriority, 0, K_NO_WAIT);
+    k_thread_name_set(&health_monitoring_thread, "health monitoring");
 
     // The main thread ends here; the objects are static and outlive it
     return 0;

@@ -22,7 +22,7 @@
 | Acquisition | 2 | Periodic timer, 10 ms | `Application::acquire()`, then gives the "samples" semaphore | 1536 bytes |
 | Processing | 5 | "Samples" semaphore (binary) | `Application::process()` | 2048 bytes |
 | Communication | 8 | Periodic, 50 ms | `ConsoleTransport::flush()` | 1536 bytes |
-| Health | 9 | Periodic, `CONFIG_EF_HEALTH_PERIOD_S` (10 s by default) | `Application::publish_health()` | 1536 bytes |
+| Health | 9 | Periodic, `CONFIG_EF_HEALTH_PERIOD_S` (10 s by default) | `HealthMonitor::publish(Application::status())` | 1536 bytes |
 
 - Preemptive priorities: a smaller number is a higher priority. The acquisition preempts the processing, never the reverse.
 - **Period of the acquisition**: one `collect()` reads at most 256 samples (8 reads of 32); 10 ms at 1 kHz is 10 samples, far from the limit and from the silence time-out (100 ms).

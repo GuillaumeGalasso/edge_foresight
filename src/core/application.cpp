@@ -179,8 +179,18 @@ std::uint32_t Application::state_changes() const
 }
 
 // TODO: ton code (ticket 13, step 4). This body only makes the tests build.
-/// @relation(SW-HLTH-004, scope=function)
-void Application::publish_health() {}
+/// @relation(SW-HLTH-001, scope=function)
+CoreStatus Application::status() const
+{
+    return CoreStatus{
+        .acquisition = acquisition_.counters(),
+        .windows_processed = windows_processed(),
+        .detection_errors = detection_errors(),
+        .detections_published = results_.published_count(),
+        .model_version = detector_.model_version(),
+        .state = state(),
+    };
+}
 
 std::uint32_t Application::detection_errors() const
 {

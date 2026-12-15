@@ -25,6 +25,7 @@
 
 #include "core/acquisition.hpp"
 #include "core/acquisition_types.hpp"
+#include "core/core_status.hpp"
 #include "core/reference_detector.hpp"
 #include "core/results.hpp"
 #include "core/state_machine.hpp"
@@ -54,9 +55,10 @@ struct ApplicationConfig
  * process(), and each touches only its own side (one thread may also call
  * both in turn); they meet in the ring buffer of the acquisition (single producer,
  * single consumer), in the state of the sensor (atomic), and in a stop request
- * (atomic, from process() to acquire()). A third thread, the health thread,
- * calls publish_health(): it only reads counters and the state, each written by
- * one thread and readable from any (atomic). The log, the clock and the transport
+ * (atomic, from process() to acquire()). Any other thread (health, shell) may
+ * call status() or the accessors: they only read counters and the state, each
+ * written by one thread and readable from any (atomic). The application does
+ * not know the health component: the composition root gives it status(). The log, the clock and the transport
  * are ready before construction (composition root); the transport may be called
  * from several threads. Not copyable; the ports must outlive it.
  */
@@ -123,12 +125,13 @@ class Application
     Status recover();
 
     /**
-     * @brief Health side, for the health thread: reads the counters and the
-     * state of the core, and has the health component build and publish the
-     * health record. Reads only; never blocks; may run at any time, also
-     * before start() and in Fault.
+     * @brief Status of the core: its counters and its state, for whoever
+     * observes it (the health thread, later the diagnostic shell). Reads only;
+     * never blocks; may be called from any thread at any time, also before
+     * start() and in Fault.
+     * @return Counters and state, each read whole; not a snapshot of one instant.
      */
-    void publish_health();
+    [[nodiscard]] CoreStatus status() const;
 
     // The accessors below may be called from any thread.
 

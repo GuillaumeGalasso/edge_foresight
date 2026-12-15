@@ -19,7 +19,7 @@
 
 #include <cstdint>
 
-#include "core/acquisition_types.hpp"
+#include "core/core_status.hpp"
 #include "ports/clock.hpp"
 #include "ports/health.hpp"
 #include "ports/log.hpp"
@@ -29,17 +29,6 @@
 
 namespace ef::core
 {
-
-/// What the core reports to the health component: its counters and its state, read at one call.
-struct CoreStatus
-{
-    AcquisitionCounters acquisition;    ///< Counters of the collector and of the acquisition.
-    std::uint32_t windows_processed;    ///< Windows analysed and published.
-    std::uint32_t detection_errors;     ///< Windows whose features or detection failed.
-    std::uint32_t detections_published; ///< Detection records passed to the transport.
-    ModelVersion model_version;         ///< Version of the active model.
-    OperatingState state;               ///< Operating state of the device.
-};
 
 /**
  * @brief Builds the health record and publishes it through the transport port.
