@@ -15,6 +15,7 @@
 #ifndef CORE_RESULTS_HPP
 #define CORE_RESULTS_HPP
 
+#include <atomic>
 #include <cstdint>
 
 #include "core/acquisition_types.hpp"
@@ -59,8 +60,8 @@ class Results
     [[nodiscard]] std::uint32_t dropped_count() const;
 
   private:
-    Transport& transport_;            ///< Not owned.
-    std::uint32_t published_count_{}; ///< Records passed to the transport; saturates.
+    Transport& transport_;                          ///< Not owned.
+    std::atomic<std::uint32_t> published_count_{0}; ///< Records passed to the transport; saturates.
 };
 
 } // namespace ef::core

@@ -8,11 +8,12 @@
  * @brief Collection of the samples: read, sequence check, push or drop.
  */
 
+#include "core/sample_collector.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 
-#include "core/sample_collector.hpp"
 #include "core/saturating.hpp"
 
 namespace
@@ -95,8 +96,12 @@ Status SampleCollector::collect()
             else
             {
                 // Increment the received samples counters
-                samples_received_ += nb_samples_read;
-                saturating_increment(samples_acquired_, nb_samples_read);
+                // samples_received wraps (activity detection), samples_acquired saturates
+                // (health). One writer: load then store, relaxed, like saturating_increment().
+                const auto read = static_cast<std::uint32_t>(nb_samples_read);
+                samples_received_.store(samples_received_.load(std::memory_order_relaxed) + read,
+                                        std::memory_order_relaxed);
+                saturating_increment(samples_acquired_, read);
 
                 if (fault_.load(std::memory_order_acquire) != SensorFault::None)
                 {

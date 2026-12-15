@@ -11,9 +11,9 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
-#include <limits>
 #include <string_view>
 
+#include "core/saturating.hpp"
 #include "core/state_machine.hpp"
 
 namespace
@@ -59,11 +59,13 @@ StateMachine::StateMachine(ModuleLog& log) : log_(log) {}
 Status StateMachine::handle(StateEvent event)
 {
     Status status = Status::InvalidArgument;
+    // Only handle() writes the state: this thread reads its own last value.
+    const OperatingState current = state_.load(std::memory_order_relaxed);
 
     // Getting the next state if it exists
     const auto next_state =
         std::ranges::find_if(kTransitions, [&](const Transition& item)
-                             { return ((item.event == event) && (item.from == state_)); });
+                             { return ((item.event == event) && (item.from == current)); });
 
     if (next_state != kTransitions.end())
     {
@@ -72,7 +74,7 @@ Status StateMachine::handle(StateEvent event)
         // Build the log message; snprintf truncates and always ends it with '\0'
         char buffer[kLogMessageSize]{};
         const int written =
-            std::snprintf(buffer, sizeof(buffer), "%s -> %s: %s", state_name(state_),
+            std::snprintf(buffer, sizeof(buffer), "%s -> %s: %s", state_name(current),
                           state_name(next_state->to), event_name(next_state->event));
 
         if (written > 0)
@@ -97,13 +99,10 @@ Status StateMachine::handle(StateEvent event)
                     break;
             }
         }
-        state_ = next_state->to;
-        last_event_ = next_state->event;
+        state_.store(next_state->to, std::memory_order_relaxed);
+        last_event_.store(next_state->event, std::memory_order_relaxed);
 
-        if (state_changes_count_ < std::numeric_limits<std::uint32_t>::max())
-        {
-            state_changes_count_++;
-        }
+        saturating_increment(state_changes_count_);
 
         status = Status::Ok;
     }
@@ -113,17 +112,17 @@ Status StateMachine::handle(StateEvent event)
 
 OperatingState StateMachine::state() const
 {
-    return state_;
+    return state_.load(std::memory_order_relaxed);
 }
 
 StateEvent StateMachine::last_event() const
 {
-    return last_event_;
+    return last_event_.load(std::memory_order_relaxed);
 }
 
 std::uint32_t StateMachine::state_changes() const
 {
-    return state_changes_count_;
+    return state_changes_count_.load(std::memory_order_relaxed);
 }
 
 /// @relation(SW-APP-006, scope=function)

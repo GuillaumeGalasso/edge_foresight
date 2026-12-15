@@ -96,7 +96,7 @@ class Acquisition
     Windower windower_;         ///< Consumer: refers to ring_.
     std::chrono::microseconds last_received_sample_time_us_{0};
     std::chrono::microseconds silence_threshold_us_{0};
-    std::uint32_t silence_periods_count_{};
+    std::atomic<std::uint32_t> silence_periods_count_{0};
     std::atomic<bool> silence_ongoing_{false};
 };
 

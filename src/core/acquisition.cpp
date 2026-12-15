@@ -9,11 +9,11 @@
  */
 
 #include "core/acquisition.hpp"
+#include "core/saturating.hpp"
 
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <span>
 
 namespace ef::core
@@ -109,10 +109,7 @@ Status Acquisition::collect()
             silence_ongoing_ = true;
 
             // Saturating counter of silence episodes
-            if (silence_periods_count_ < std::numeric_limits<std::uint32_t>::max())
-            {
-                silence_periods_count_++;
-            }
+            saturating_increment(silence_periods_count_);
 
             log_.warning("New silence period started");
         }
@@ -136,7 +133,7 @@ AcquisitionCounters Acquisition::counters() const
 {
     return AcquisitionCounters{
         .collector = collector_.counters(),
-        .silences = silence_periods_count_,
+        .silences = silence_periods_count_.load(std::memory_order_relaxed),
     };
 }
 

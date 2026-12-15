@@ -156,7 +156,8 @@ class Application
     StateMachine state_machine_;   ///< Operating state; every change goes through it.
     Transport& transport_;         ///< Watched for the link (connected()).
     ApplicationConfig config_{};   ///< Last configuration given to start(), for recover().
-    std::uint32_t windows_processed_count_{}; ///< Windows analysed and published; saturates.
+    std::atomic<std::uint32_t> windows_processed_count_{0}; ///< Windows analysed and published.
+    std::atomic<std::uint32_t> detection_errors_count_{0};  ///< Windows skipped on a failure.
     /// Window buffer, sized for the longest window: lives with the object, not on a thread stack.
     std::array<Sample, kMaxWindowLength> window_;
     std::atomic<bool> acquisition_stop_requested_{

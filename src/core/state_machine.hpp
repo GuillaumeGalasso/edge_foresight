@@ -14,6 +14,7 @@
 #ifndef CORE_STATE_MACHINE_HPP
 #define CORE_STATE_MACHINE_HPP
 
+#include <atomic>
 #include <cstdint>
 
 #include "core/module_log.hpp"
@@ -86,9 +87,10 @@ class StateMachine
     [[nodiscard]] std::uint32_t state_changes() const;
 
   private:
-    ef::OperatingState state_{ef::OperatingState::Initializing};
-    ef::core::StateEvent last_event_{ef::core::StateEvent::PowerOn};
-    std::uint32_t state_changes_count_{0};
+    // Written by handle() only (one thread), readable from any thread: atomic, relaxed.
+    std::atomic<ef::OperatingState> state_{ef::OperatingState::Initializing};
+    std::atomic<ef::core::StateEvent> last_event_{ef::core::StateEvent::PowerOn};
+    std::atomic<std::uint32_t> state_changes_count_{0};
     ModuleLog& log_;
 };
 
