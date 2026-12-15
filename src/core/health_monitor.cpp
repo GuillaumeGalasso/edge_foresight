@@ -18,17 +18,40 @@ namespace ef::core
 // TODO: ton code (ticket 13, step 3). These bodies only make the tests build.
 
 HealthMonitor::HealthMonitor(const Clock& clock, const Log& log, Transport& transport)
+    : clock_(clock), log_(log), transport_(transport)
 {
-    (void)clock;
-    (void)log;
-    (void)transport;
 }
 
 /// @relation(SW-HLTH-003, scope=function)
 /// @relation(SW-HLTH-004, scope=function)
 void HealthMonitor::publish(const CoreStatus& status)
 {
-    (void)status;
+    const Health health_status{
+        .uptime_us = static_cast<std::uint64_t>(clock_.now_us().count()),
+        .activity =
+            {
+                .samples_acquired = status.acquisition.collector.samples_acquired,
+                .samples_lost = saturating_add(status.acquisition.collector.sequence_gaps,
+                                               status.acquisition.collector.overflow_drops),
+                .windows_processed = status.windows_processed,
+                .detections_published = status.detections_published,
+                .log_messages_dropped = log_.dropped_count(),
+                .publications_dropped = transport_.dropped_count(),
+            },
+        .errors =
+            {
+                .sensor = saturating_add(status.acquisition.collector.read_errors,
+                                         status.acquisition.silences),
+                .acquisition = saturating_add(status.acquisition.collector.gap_events,
+                                              status.acquisition.collector.overflow_episodes),
+                .detector = status.detection_errors,
+                .transport = 0,
+                .log = 0,
+            },
+        .model_version = status.model_version,
+        .state = status.state};
+
+    transport_.publish(health_status);
 }
 
 } // namespace ef::core

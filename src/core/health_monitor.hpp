@@ -77,6 +77,11 @@ class HealthMonitor final
      * @param status Counters and state of the core, read by the caller.
      */
     void publish(const CoreStatus& status);
+
+  private:
+    const Clock& clock_;
+    const Log& log_;
+    Transport& transport_;
 };
 
 } // namespace ef::core
