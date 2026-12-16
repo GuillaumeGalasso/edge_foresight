@@ -7,7 +7,8 @@
  * @file test_application.cpp
  * @brief Unit tests of the application: start-up sequence and its failures,
  *        one detection per window, silent sensor, link, recovery, log, and the
- *        split between the acquisition side and the processing side, status.
+ *        split between the acquisition side and the processing side, status,
+ *        recovery requested from another thread.
  */
 
 #include <array>
@@ -475,4 +476,114 @@ ZTEST(application, test_status_reports_the_silence_and_the_fault)
     zassert_equal(status.state, OperatingState::Fault);
     zassert_equal(status.acquisition.silences, 1U, "silence not counted");
     zassert_equal(status.acquisition.collector.read_errors, 0U);
+}
+
+// ---- Recovery requested from another thread (diagnostic shell) ----
+
+/// @relation(SW-DIAG-003, scope=function)
+ZTEST(application, test_requested_recovery_waits_for_acquire)
+{
+    static Rig rig;
+    rig.sensor.fail_next_start(Status::IoError);
+    zassert_equal(rig.app.start(kConfig), Status::IoError);
+
+    rig.app.request_recovery();
+
+    zassert_equal(rig.app.state(), OperatingState::Fault, "recovered by the requesting thread");
+    zassert_equal(rig.app.recovery_requests_handled(), 0U);
+    zassert_false(rig.sensor.started());
+
+    rig.app.acquire();
+
+    zassert_equal(rig.app.state(), OperatingState::Running);
+    zassert_equal(rig.app.last_event(), StateEvent::StartupSucceeded);
+    zassert_equal(rig.app.recovery_requests_handled(), 1U);
+    zassert_true(rig.sensor.started());
+}
+
+/// @relation(SW-DIAG-003, scope=function)
+ZTEST(application, test_no_request_no_recovery)
+{
+    static Rig rig;
+    rig.sensor.fail_next_start(Status::IoError);
+    zassert_equal(rig.app.start(kConfig), Status::IoError);
+
+    rig.app.acquire();
+    rig.app.acquire();
+
+    zassert_equal(rig.app.state(), OperatingState::Fault);
+    zassert_equal(rig.app.recovery_requests_handled(), 0U);
+    zassert_false(rig.sensor.started());
+}
+
+/// @relation(SW-DIAG-003, scope=function)
+ZTEST(application, test_failed_requested_recovery_stays_in_fault_and_is_handled)
+{
+    static Rig rig;
+    rig.sensor.fail_next_start(Status::IoError);
+    zassert_equal(rig.app.start(kConfig), Status::IoError);
+    rig.sensor.fail_next_start(Status::IoError);
+
+    rig.app.request_recovery();
+    rig.app.acquire();
+
+    zassert_equal(rig.app.state(), OperatingState::Fault);
+    zassert_equal(rig.app.last_event(), StateEvent::SensorStartFailed);
+    zassert_equal(rig.app.recovery_requests_handled(), 1U, "a failed recovery is handled too");
+}
+
+/// @relation(SW-DIAG-003, scope=function)
+ZTEST(application, test_requested_recovery_outside_fault_is_handled_and_changes_nothing)
+{
+    static Rig rig;
+    zassert_equal(rig.app.start(kConfig), Status::Ok);
+
+    rig.app.request_recovery();
+    rig.app.acquire();
+
+    zassert_equal(rig.app.state(), OperatingState::Running);
+    zassert_equal(rig.app.state_changes(), 1U);
+    zassert_equal(rig.app.recovery_requests_handled(), 1U, "the request was left pending");
+}
+
+/// @relation(SW-DIAG-003, scope=function)
+ZTEST(application, test_two_requests_before_acquire_are_handled_as_one)
+{
+    static Rig rig;
+    rig.sensor.fail_next_start(Status::IoError);
+    zassert_equal(rig.app.start(kConfig), Status::IoError);
+
+    rig.app.request_recovery();
+    rig.app.request_recovery();
+    rig.app.acquire();
+    rig.app.acquire();
+
+    zassert_equal(rig.app.recovery_requests_handled(), 1U);
+    zassert_equal(rig.app.state(), OperatingState::Running);
+    // Initializing to Fault, Fault to Initializing, Initializing to Running: no second recovery.
+    zassert_equal(rig.app.state_changes(), 3U);
+}
+
+/// @relation(SW-DIAG-003, scope=function)
+/// @relation(SW-APP-007, scope=function)
+ZTEST(application, test_requested_recovery_after_a_silence_applies_the_stop_first)
+{
+    static Rig rig;
+    zassert_equal(rig.app.start(kConfig), Status::Ok);
+    zassert_equal(rig.clock.advance(kSilence), Status::Ok);
+    rig.app.acquire(); // detects the silence
+    rig.app.process(); // Fault, stop requested
+    zassert_equal(rig.app.state(), OperatingState::Fault);
+
+    rig.app.request_recovery();
+    rig.app.acquire(); // the stop, then the recovery, in one call
+
+    zassert_equal(rig.app.state(), OperatingState::Running);
+    zassert_true(rig.sensor.started(), "the stop was applied after the recovery");
+    zassert_equal(rig.app.recovery_requests_handled(), 1U);
+
+    load_vibration(rig.sensor, 3);
+    run(rig);
+    zassert_equal(rig.app.state(), OperatingState::Running);
+    zassert_equal(rig.transport.detection_count(), 3U, "no detection after the recovery");
 }

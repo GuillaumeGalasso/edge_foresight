@@ -17,6 +17,11 @@ add_subdirectory(${EF_APP_DIR}/../src ${CMAKE_CURRENT_BINARY_DIR}/ef)
 # and the replay sensor adapter.
 target_link_libraries(app PRIVATE ef_core ef_adapters_zephyr ef_adapters_replay)
 
+# Diagnostic commands, with the shell only (development configuration).
+if(CONFIG_SHELL)
+  target_link_libraries(app PRIVATE ef_diag_shell)
+endif()
+
 # Recordings that the replay sensor can play, chosen by CONFIG_EF_REPLAY_RECORDING_*:
 # recordings/<name>.hpp, ef::recordings::k<Name>.
 set(EF_DATA_DIR ${EF_APP_DIR}/../tests/data)

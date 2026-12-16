@@ -94,9 +94,11 @@ class Application
      * sensor once the threads run.
      *
      * First applies a stop requested by process() (the acquisition is stopped,
-     * the sensor with it); otherwise collects the samples when the acquisition
-     * runs (a read failure is counted by the acquisition). Nothing else: no
-     * window, no state change. Never blocks.
+     * the sensor with it); then a recovery requested by request_recovery(): it
+     * runs recover() and counts the request as handled, whatever the result;
+     * otherwise collects the samples when the acquisition runs (a read failure
+     * is counted by the acquisition). Nothing else: no window, no other state
+     * change. Never blocks.
      */
     void acquire();
 
@@ -116,17 +118,35 @@ class Application
     /**
      * @brief Recovery command: from Fault only, back to Initializing, then the
      * start-up sequence again with the configuration of start(). Like start(),
-     * called while the acquisition side is idle: before the threads run, or on a
-     * single thread (the command path between threads comes with the
-     * diagnostic shell).
+     * called while the acquisition side is idle: before the threads run, on a
+     * single thread, or by acquire() on a request (request_recovery()). Once the
+     * threads run, other threads use request_recovery(), never recover().
      * @retval InvalidArgument Not in Fault; nothing changed.
      * @return Otherwise, as start().
      */
     Status recover();
 
     /**
+     * @brief Asks for a recovery, from any thread (the diagnostic shell): the
+     * acquisition thread, owner of the sensor, runs recover() at its next
+     * acquire(). In Fault, the processing side no longer changes the state, so
+     * the state has one writer at a time. Never blocks; two requests before the
+     * next acquire() are handled as one.
+     */
+    void request_recovery();
+
+    /**
+     * @brief Number of recovery requests handled by acquire() since
+     * construction, whatever their result; wraps. Any thread: the caller of
+     * request_recovery() waits for it to change, then reads the state; the
+     * state written by the recovery is visible once the change is seen.
+     * @return Requests handled.
+     */
+    [[nodiscard]] std::uint32_t recovery_requests_handled() const;
+
+    /**
      * @brief Status of the core: its counters and its state, for whoever
-     * observes it (the health thread, later the diagnostic shell). Reads only;
+     * observes it (the health thread, the diagnostic shell). Reads only;
      * never blocks; may be called from any thread at any time, also before
      * start() and in Fault.
      * @return Counters and state, each read whole; not a snapshot of one instant.

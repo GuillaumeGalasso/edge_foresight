@@ -19,6 +19,7 @@
 
 #include "ports/detection.hpp"
 #include "ports/health.hpp"
+#include "ports/operating_state.hpp"
 
 namespace ef::adapter::zephyr
 {
@@ -55,6 +56,14 @@ std::size_t format_detection(const Detection& record, std::span<char> line);
  * @return Characters written, '\0' excluded; 0 when the line does not fit (empty string).
  */
 std::size_t format_health(const Health& record, std::span<char> line);
+
+/**
+ * @brief Name of an operating state in the console lines: health records and
+ * diagnostic commands.
+ * @param state Operating state.
+ * @return "initializing", "running", "degraded" or "fault"; "unknown" otherwise.
+ */
+[[nodiscard]] const char* state_name(OperatingState state);
 
 } // namespace ef::adapter::zephyr
 

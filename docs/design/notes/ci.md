@@ -22,7 +22,7 @@ flowchart TB
 
 | Workflow | When | Jobs |
 |---|---|---|
-| `.github/workflows/ci.yml` | Pull request to `main`, commit on `main`, manual | **Isolation and simulation tests**: core isolation, then unit and integration tests with the sanitizers, without the `slow` scenarios. **Builds of every board and configuration**: the build matrix, then the board artifacts and their manifest. **Attest the board artifacts**: on `main` only, once both jobs passed. |
+| `.github/workflows/ci.yml` | Pull request to `main`, commit on `main`, manual | **Isolation and simulation tests**: core isolation, then unit and integration tests with the sanitizers, without the `slow` scenarios. **Builds of every board and configuration**: the build matrix, the check that production has no diagnostic interface, then the board artifacts and their manifest. **Attest the board artifacts**: on `main` only, once both jobs passed. |
 | `.github/workflows/nightly.yml` | Every night at 02:17 UTC, manual | **All simulation tests**: every scenario, the `slow` ones included (endurance), with the sanitizers. |
 
 Each job runs on a GitHub-hosted runner, in the same toolchain image as on the maintainer's machine, built by `scripts/setup.sh` from `.devcontainer/Dockerfile`. Each step calls a repository script (SYS-CON-011); the only steps that do not are the preparation of the runner (free disk space, let the container user write the workspace) and the actions that upload, download and attest.
@@ -33,6 +33,7 @@ Each job runs on a GitHub-hosted runner, in the same toolchain image as on the m
 | `scripts/check-core-isolation.sh` | Isolation of the portable core (SW-PORT-003) | tests |
 | `scripts/test.sh` | Unit and integration tests on `native_sim`, sanitizers, JUnit report; fails if Twister guessed the status of a test | tests, nightly |
 | `scripts/build-all.sh` | Build matrix: `native_sim` dev, board dev, board prod | builds |
+| `scripts/check-prod-config.sh` | No diagnostic interface in the production build: no shell in its configuration, no diagnostic command in its link map (SW-DIAG-004) | builds |
 | `scripts/package-board.sh` | Board binaries and test scripts into `build/dist`, with `SHA256SUMS` | builds |
 | `scripts/twister_summary.py` | Markdown summary of a Twister run | job summary |
 

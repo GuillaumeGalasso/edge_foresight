@@ -20,6 +20,14 @@ HealthMonitor::HealthMonitor(const Clock& clock, const Log& log, Transport& tran
 {
 }
 
+// TODO: ton code (ticket 14, step 2). This body only makes the tests build.
+/// @relation(SW-DIAG-002, scope=function)
+Health HealthMonitor::record(const CoreStatus& status) const
+{
+    (void)status;
+    return Health{};
+}
+
 /// @relation(SW-HLTH-003, scope=function)
 /// @relation(SW-HLTH-004, scope=function)
 void HealthMonitor::publish(const CoreStatus& status)

@@ -163,6 +163,15 @@ Status Application::recover()
     return status;
 }
 
+// TODO: ton code (ticket 14, step 1). These bodies only make the tests build.
+/// @relation(SW-DIAG-003, scope=function)
+void Application::request_recovery() {}
+
+std::uint32_t Application::recovery_requests_handled() const
+{
+    return 0;
+}
+
 OperatingState Application::state() const
 {
     return state_machine_.state();

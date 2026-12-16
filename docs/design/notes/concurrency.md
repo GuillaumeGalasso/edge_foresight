@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft — three threads implemented in M1 (acquisition, processing, communication); budgets set from the first measurements |
+| **Status** | Draft — five threads in M1 (acquisition, processing, communication, health, shell); budgets set from the first measurements |
 | **Requirements** | SW-APP-007; SYS-PERF-001, SYS-PERF-002, SYS-PERF-005, SYS-FUNC-022, SYS-OPS-004 |
 | **Architecture** | [Concurrency principle](../architecture.md#63-concurrency-principle) |
 
@@ -23,6 +23,7 @@
 | Processing | 5 | "Samples" semaphore (binary) | `Application::process()` | 2048 bytes |
 | Communication | 8 | Periodic, 50 ms | `ConsoleTransport::flush()` | 1536 bytes |
 | Health | 9 | Periodic, `CONFIG_EF_HEALTH_PERIOD_S` (10 s by default) | `HealthMonitor::publish(Application::status())` | 1536 bytes |
+| Shell (Zephyr) | 10 | A command on the console | Diagnostic commands: `status()`, `request_recovery()`, `HealthMonitor::record()` | Zephyr default (`CONFIG_SHELL_STACK_SIZE`) |
 
 - Preemptive priorities: a smaller number is a higher priority. The acquisition preempts the processing, never the reverse.
 - **Period of the acquisition**: one `collect()` reads at most 256 samples (8 reads of 32); 10 ms at 1 kHz is 10 samples, far from the limit and from the silence time-out (100 ms).
@@ -30,7 +31,8 @@
 - **Communication**: the console transport is already safe between threads (its queues are locked for the removal only), and `flush()` formats outside the lock.
 - **Stacks**: first sizing from the largest locals (sensor batch of 32 samples, console line of 400 bytes, log message of 64 bytes) plus the RTOS calls. Native simulation does not measure stacks; the sizes are measured on the board with the thread analyzer and become limits then. The large buffers (ring buffer, window buffer, about 72 KB) live in the application, in static storage, never on a thread stack.
 - **Health**: a thread of its own, below the communication, so that a long period or a slow record never delays the console; it only reads, and publishes one record through the transport, which is safe between threads.
-- `start()` runs in `main` before the threads start; `main` then returns.
+- `start()` runs in `main` before the threads start; the four threads are created whatever its result (after a failure, the acquisition and the processing do nothing until a recovery); `main` then returns.
+- **Shell**: the Zephyr shell thread, lowest priority (`CONFIG_SHELL_THREAD_PRIORITY`), development configuration only. It starts with the kernel, before `main`: the commands answer `not ready` until the composition root attaches the application to them.
 
 ## Shared state between the acquisition and the processing
 
@@ -51,7 +53,7 @@ Each side touches only its own objects; they meet at three points, all atomic, n
 | Acquisition thread | collector counters (gaps, overflows, read errors, samples), silences |
 | Processing thread | windows processed, detection errors, detections published, operating state, last event, state changes |
 
-**Not shared yet**: the recovery command is routed between threads with the diagnostic shell: until then, `start()` and `recover()` run while the acquisition side is idle.
+**Recovery request, from the shell.** The shell thread raises a request (`request_recovery()`); the acquisition thread takes it at its next `acquire()`, after a pending stop, and runs `recover()`: it starts the sensor, which it owns, and changes the state. In Fault the processing no longer changes the state, so the state keeps one writer at a time. The acquisition thread then counts the request as handled; the shell waits for that count to change (`recovery_requests_handled()`), then reads the state the recovery wrote.
 
 ## Ring buffer
 
