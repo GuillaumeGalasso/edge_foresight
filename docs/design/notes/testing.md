@@ -15,10 +15,35 @@ Every requirement whose verification method is *Test* has at least one test that
 | Kind | What | Where |
 |---|---|---|
 | Unit | One core module, with a fake sensor and a fake clock | `native_sim`, every change |
-| Integration | Core with the replay sensor and the console transport: normal and anomaly recordings, injected faults | `native_sim`, every change |
+| Integration | The device firmware itself, built once per scenario, checked on its console output | `native_sim`, every change |
 | Board tests | Device application on the board, driven from the host: scenarios below | Board, started by the maintainer |
 
-Each test suite is a small Zephyr test application (ztest), run by Twister, which produces one JUnit report. Tests never sleep: time is advanced by the fake clock.
+Each unit test suite is a small Zephyr test application (ztest), run by Twister, which produces one JUnit report. Unit tests never sleep: time is advanced by the fake clock.
+
+## Integration tests
+
+`tests/integration/firmware/` builds the device firmware itself: the sources of `app/` (`app/app.cmake`), its Kconfig options, its `prj.conf` and its version, plus `test.conf`. Each scenario of `testcase.yaml` builds it with other replay options (`app/Kconfig`, menu "Replay sensor"); a pytest function (Twister pytest harness) starts it and checks its console output: detection and health records, log lines.
+
+- **Time**: the simulated time runs faster than real time (`CONFIG_NATIVE_SIM_SLOWDOWN_TO_REAL_TIME=n`); a test reads lines until what it waits for. To check that nothing more comes, it waits for a mark in simulated time (the next health record), never for a delay in real time, which on a slow machine would let the firmware run less and prove nothing.
+- **Reference records** (`golden/`): the replay is deterministic, so the first detection records of the normal and anomaly recordings are compared line by line; any change of the processing shows, even when the decisions stay the same.
+- **Independence**: each test function starts the firmware from the beginning.
+- **Health records**: the first one comes at start-up (uptime 0), then one per period (`CONFIG_EF_HEALTH_PERIOD_S`, pinned to 10 s in `test.conf`). A period may last a tick longer (`k_msleep()` waits at least its delay): long tests are anchored on the uptime, never on a count of records.
+- **Quick and slow**: the endurance scenario is tagged `slow`. `scripts/test.sh --tag integration` runs every scenario; `--exclude-tag slow` (Twister) leaves it out, for a quick run (pull requests, later).
+- **Console**: the records go to the console straight from `printk` (`CONFIG_LOG_PRINTK=n`), never through the deferred log, which would delay them by up to a second and could overwrite them.
+
+| Scenario | Replay options | Checks |
+|---|---|---|
+| normal | Normal recording, looping | Start-up; 20 detections, all normal, one per window step with none missing, equal to the reference records; 3 health records, period kept, counters consistent with the sensor rate, no loss, no error |
+| endurance (`slow`) | Normal recording, looping | Ten minutes of operation: no sample lost, no record dropped, no error, counters those of a 1 kHz sensor, every detection printed in order |
+| anomaly | Anomaly recording | Every window flagged as anomaly, score about 1.79, equal to the reference records |
+| gap | Recording with 10 samples missing | The first window ends 10 sample periods later; the next ones keep the step |
+| end_of_recording | Normal recording, stopping at its end | Two detections, silence warning, Fault with its cause, nothing after; the health record shows Fault and one sensor error |
+| sensor_absent | Sensor that does not start | Fault at start-up with its cause, no detection; the health record reports the fault |
+| sensor_stops_responding | Reads fail after 1500 samples | One detection, read error, silence, Fault |
+
+The link to the upper layer cannot be lost with the console transport (always connected): Running to Degraded is covered by the unit tests only, until the robotics transport. A full ring buffer cannot happen either while the replay keeps its pace: it needs an injected slowdown of the processing, in the development configuration, later.
+
+**Next**: the same pytest functions on the board through its serial console (timeouts set per platform: on the board, time is real, and the endurance scenario lasts its full ten minutes), and the recovery command through the diagnostic shell.
 
 ## Contract tests
 

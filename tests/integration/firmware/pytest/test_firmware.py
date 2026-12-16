@@ -1,0 +1,381 @@
+# Copyright (c) 2026 Guillaume Galasso
+# SPDX-License-Identifier: Apache-2.0
+"""Integration tests of the device firmware on native_sim.
+
+Each test runs the firmware built by its scenario (testcase.yaml) from the
+start, and checks its console output: the detection and health records
+printed by the console transport, and the log lines.
+
+Simulated time runs faster than real time (test.conf): a test reads lines until
+what it waits for. To check that nothing more comes, it waits for a mark in
+simulated time, the next health record, never for a delay in real time: on a
+slow machine, a real delay would let the firmware run less, and the check
+would pass without proving anything.
+"""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from twister_harness import DeviceAdapter
+
+# Window of 1024 samples every 512 at 1 kHz: first window ends at 1.024 s.
+WINDOW_END_FIRST_US = 1_024_000
+WINDOW_HOP_US = 512_000
+SAMPLE_PERIOD_US = 1_000
+# Pinned in test.conf (CONFIG_EF_HEALTH_PERIOD_S=10): a new default in app/Kconfig changes
+# nothing here.
+HEALTH_PERIOD_US = 10_000_000
+# Duration of the endurance test, in simulated time.
+ENDURANCE_US = 600 * 1_000_000
+# Tolerance on the period of the health thread: a few ticks of the RTOS.
+HEALTH_PERIOD_TOLERANCE_US = 100_000
+
+GOLDEN_DIR = Path(__file__).parent.parent / "golden"
+
+DETECTION_RE = re.compile(
+    r"^detection end_us=(?P<end_us>\d+) decision=(?P<decision>\w+) "
+    r"score_milli=(?P<score_milli>\d+) detector=(?P<detector>\w+) model=(?P<model>[\d.]+)$"
+)
+HEALTH_RE = re.compile(r"^health (?P<fields>.*)$")
+LOG_RE = re.compile(r"<(?P<level>inf|wrn|err|dbg)> (?P<text>.*)$")
+
+
+@dataclass
+class Detection:
+    end_us: int
+    decision: str
+    score_milli: int
+    detector: str
+    model: str
+
+
+def parse_detections(lines: list[str]) -> list[Detection]:
+    """Detection records among @p lines, in order."""
+    found = []
+    for line in lines:
+        match = DETECTION_RE.match(line.strip())
+        if match:
+            found.append(
+                Detection(
+                    end_us=int(match["end_us"]),
+                    decision=match["decision"],
+                    score_milli=int(match["score_milli"]),
+                    detector=match["detector"],
+                    model=match["model"],
+                )
+            )
+    return found
+
+
+def parse_health(lines: list[str]) -> list[dict[str, str]]:
+    """Health records among @p lines, in order, as field name to value."""
+    found = []
+    for line in lines:
+        match = HEALTH_RE.match(line.strip())
+        if match:
+            found.append(dict(field.split("=", 1) for field in match["fields"].split()))
+    return found
+
+
+def logs(lines: list[str], level: str) -> list[str]:
+    """Texts of the log lines of @p level ("inf", "wrn", "err")."""
+    texts = []
+    for line in lines:
+        match = LOG_RE.search(line)
+        if match and match["level"] == level:
+            texts.append(match["text"])
+    return texts
+
+
+def read_detections(dut: DeviceAdapter, count: int) -> tuple[list[str], list[Detection]]:
+    """Reads until @p count detection records; returns all the lines read and the records."""
+    lines = dut.readlines_until(
+        regex=r"^detection ", timeout=30, print_output=False
+    )
+    while len(parse_detections(lines)) < count:
+        lines += dut.readlines_until(regex=r"^detection ", timeout=30, print_output=False)
+    return lines, parse_detections(lines)
+
+
+def read_health(dut: DeviceAdapter, count: int) -> tuple[list[str], list[dict[str, str]]]:
+    """Reads until @p count health records; returns all the lines read and the records."""
+    lines: list[str] = []
+    while len(parse_health(lines)) < count:
+        lines += dut.readlines_until(regex=r"^health ", timeout=30, print_output=False)
+    return lines, parse_health(lines)
+
+
+def read_health_until(
+    dut: DeviceAdapter, condition: Callable[[dict[str, str]], bool]
+) -> tuple[list[str], list[dict[str, str]]]:
+    """Reads health records until one meets @p condition; returns all the lines read and the
+    records, the one that meets it last."""
+    lines: list[str] = []
+    while not any(condition(record) for record in parse_health(lines)):
+        lines += dut.readlines_until(regex=r"^health ", timeout=30, print_output=False)
+    return lines, parse_health(lines)
+
+
+def read_until_next_health(dut: DeviceAdapter) -> list[str]:
+    """Reads until the next health record: a mark in simulated time, one health period later
+    at most. Returns the lines read, the record included."""
+    return dut.readlines_until(regex=r"^health ", timeout=30, print_output=False)
+
+
+def golden_lines(name: str) -> list[str]:
+    """Reference lines of golden/<name>.txt."""
+    return (GOLDEN_DIR / f"{name}.txt").read_text().splitlines()
+
+
+def detection_lines(lines: list[str]) -> list[str]:
+    return [line.strip() for line in lines if DETECTION_RE.match(line.strip())]
+
+
+def assert_no_warning_nor_error(lines: list[str]) -> None:
+    problems = logs(lines, "wrn") + logs(lines, "err")
+    assert not problems, f"unexpected warnings or errors: {problems}"
+
+
+def as_int(record: dict[str, str], field: str) -> int:
+    return int(record[field])
+
+
+# ---- Normal recording ------------------------------------------------------------------
+
+
+def test_normal_recording_gives_normal_detections(dut: DeviceAdapter):
+    """Start-up, then one normal detection per window step, none missing or late.
+
+    @relation(SW-APP-001, scope=function)
+    @relation(SW-APP-007, scope=function)
+    @relation(SW-ACQ-004, scope=function)
+    @relation(SW-ACQ-007, scope=function)
+    @relation(SW-DET-002, scope=function)
+    @relation(SW-RES-002, scope=function)
+    """
+    lines, detections = read_detections(dut, 20)
+
+    assert "app: Initializing -> Running: startup succeeded" in " ".join(logs(lines, "inf"))
+    ends = [d.end_us for d in detections[:20]]
+    assert ends == [WINDOW_END_FIRST_US + i * WINDOW_HOP_US for i in range(20)], (
+        "a window is missing, repeated or late"
+    )
+    for detection in detections:
+        assert detection.decision == "normal"
+        assert detection.score_milli < 1000, "score above the threshold"
+        assert detection.detector == "reference"
+        assert detection.model == "0.0.0"
+    assert_no_warning_nor_error(lines)
+
+
+def test_normal_recording_gives_the_reference_records(dut: DeviceAdapter):
+    """The replay is deterministic: the first 20 detection records, scores included, are
+    those of golden/normal.txt. Any change of the processing shows here, even if every
+    decision stays normal.
+
+    @relation(SW-DET-002, scope=function)
+    @relation(SW-RES-001, scope=function)
+    """
+    lines, _ = read_detections(dut, 20)
+
+    assert detection_lines(lines)[:20] == golden_lines("normal")
+
+
+def test_normal_recording_gives_a_healthy_record(dut: DeviceAdapter):
+    """Periodic health record, counters consistent with the sensor rate, no error.
+
+    @relation(SW-HLTH-001, scope=function)
+    @relation(SW-HLTH-003, scope=function)
+    @relation(SW-HLTH-004, scope=function)
+    """
+    lines, records = read_health(dut, 3)
+    detections = parse_detections(lines)
+
+    uptimes = [as_int(record, "uptime_us") for record in records[:3]]
+    assert uptimes[0] <= HEALTH_PERIOD_US + HEALTH_PERIOD_TOLERANCE_US, "first record late"
+    for earlier, later in zip(uptimes, uptimes[1:]):
+        assert abs((later - earlier) - HEALTH_PERIOD_US) <= HEALTH_PERIOD_TOLERANCE_US, (
+            "period not kept"
+        )
+
+    for record in records[:3]:
+        uptime_us = as_int(record, "uptime_us")
+        assert record["state"] == "running"
+
+        samples = as_int(record, "samples_acquired")
+        assert abs(samples - uptime_us // SAMPLE_PERIOD_US) <= 20, "samples behind the sensor"
+        if samples >= 1024:
+            expected_windows = (samples - 1024) // 512 + 1
+            assert abs(as_int(record, "windows_processed") - expected_windows) <= 1
+        assert as_int(record, "detections_published") == as_int(record, "windows_processed")
+
+        for field in (
+            "samples_lost",
+            "log_messages_dropped",
+            "publications_dropped",
+            "errors_sensor",
+            "errors_acquisition",
+            "errors_detector",
+            "errors_transport",
+            "errors_log",
+        ):
+            assert as_int(record, field) == 0, f"{field} is not 0"
+        assert record["model"] == "0.0.0"
+
+    assert len(detections) >= as_int(records[0], "detections_published")
+    assert_no_warning_nor_error(lines)
+
+
+# ---- Anomaly recording -----------------------------------------------------------------
+
+
+def test_anomaly_recording_gives_anomalies(dut: DeviceAdapter):
+    """Vibration above the threshold: every window flagged, with a stable score.
+
+    @relation(SW-DET-002, scope=function)
+    @relation(SW-RES-001, scope=function)
+    """
+    lines, detections = read_detections(dut, 10)
+
+    for detection in detections:
+        assert detection.decision == "anomaly"
+        # 120 Hz vibration of about 35.7 mg RMS on Y, threshold 20 mg: score about 1.787.
+        assert 1_770 <= detection.score_milli <= 1_800, f"score {detection.score_milli}"
+    assert_no_warning_nor_error(lines)
+    assert detection_lines(lines)[:10] == golden_lines("anomaly"), "records differ from golden/"
+
+
+# ---- Gap in the numbering --------------------------------------------------------------
+
+
+def test_gap_moves_the_windows_and_is_counted(dut: DeviceAdapter):
+    """10 samples missing (500 to 509): the first window ends 10 periods later.
+
+    @relation(SW-ACQ-002, scope=function)
+    @relation(SW-ACQ-007, scope=function)
+    """
+    lines, detections = read_detections(dut, 3)
+
+    assert detections[0].end_us == WINDOW_END_FIRST_US + 10 * SAMPLE_PERIOD_US
+    assert detections[1].end_us == detections[0].end_us + WINDOW_HOP_US
+    for detection in detections:
+        assert detection.decision == "normal"
+    assert not logs(lines, "err")
+
+
+# ---- Sensor falling silent: end of the recording ---------------------------------------
+
+
+def test_sensor_falling_silent_enters_fault(dut: DeviceAdapter):
+    """The recording stops after 2 s: silence, then Fault, and no record after.
+
+    @relation(SW-ACQ-006, scope=function)
+    @relation(SW-APP-004, scope=function)
+    """
+    lines = dut.readlines_until(regex=r"-> Fault: sensor silent", timeout=30, print_output=False)
+    detections = parse_detections(lines)
+
+    # 2000 samples: two complete windows only (ending at 1024 and 1536).
+    assert [d.end_us for d in detections] == [1_024_000, 1_536_000]
+    assert "acquisition: New silence period started" in " ".join(logs(lines, "wrn"))
+    assert "app: Running -> Fault: sensor silent" in " ".join(logs(lines, "err"))
+
+    # Up to the next health record (simulated time): nothing more is processed.
+    later = read_until_next_health(dut)
+    assert not parse_detections(later), "detection after the fault"
+    assert parse_health(later)[-1]["state"] == "fault"
+
+
+def test_fault_is_reported_in_the_health_record(dut: DeviceAdapter):
+    """The health record shows Fault and counts the silence.
+
+    @relation(SW-HLTH-001, scope=function)
+    @relation(SW-HLTH-003, scope=function)
+    """
+    # The first record comes at start-up, before the silence: the one after the Fault counts.
+    _, records = read_health_until(dut, lambda record: record["state"] == "fault")
+
+    record = records[-1]
+    assert record["state"] == "fault"
+    assert as_int(record, "samples_acquired") == 2000
+    assert as_int(record, "windows_processed") == 2
+    assert as_int(record, "errors_sensor") == 1, "one silence, no read error"
+
+
+# ---- Sensor absent ---------------------------------------------------------------------
+
+
+def test_absent_sensor_enters_fault_at_start_up(dut: DeviceAdapter):
+    """The sensor does not start: Fault with its cause, no processing, and the health
+    record reports the fault.
+
+    @relation(SW-APP-003, scope=function)
+    @relation(SW-HLTH-003, scope=function)
+    """
+    lines = dut.readlines_until(
+        regex=r"-> Fault: sensor start failed", timeout=30, print_output=False
+    )
+    # The health record still comes, and reports the fault: a mark in simulated time.
+    lines += read_until_next_health(dut)
+
+    assert "app: Initializing -> Fault: sensor start failed" in " ".join(logs(lines, "err"))
+    assert "start failed" in " ".join(logs(lines, "err"))
+    assert not parse_detections(lines), "detection without a sensor"
+    record = parse_health(lines)[-1]
+    assert record["state"] == "fault"
+    assert as_int(record, "samples_acquired") == 0
+
+
+# ---- Sensor stops responding -----------------------------------------------------------
+
+
+def test_read_errors_then_silence_enter_fault(dut: DeviceAdapter):
+    """Reads fail after 1500 samples: read error, then silence, then Fault.
+
+    @relation(SW-ACQ-006, scope=function)
+    @relation(SW-APP-004, scope=function)
+    """
+    lines = dut.readlines_until(regex=r"-> Fault: sensor silent", timeout=30, print_output=False)
+    detections = parse_detections(lines)
+
+    # 1500 samples: one complete window only (ending at 1024).
+    assert [d.end_us for d in detections] == [1_024_000]
+    errors = " ".join(logs(lines, "err"))
+    assert "acquisition: Sensor read IoError" in errors
+    assert "app: Running -> Fault: sensor silent" in errors
+
+
+# ---- Endurance ---------------------------------------------------------------------------
+
+
+def test_ten_minutes_without_loss_nor_drift(dut: DeviceAdapter):
+    """Ten minutes of operation (simulated, seconds of real time): no sample lost, no record
+    dropped, no error, and the counters exactly those of a 1 kHz sensor.
+
+    @relation(SW-APP-007, scope=function)
+    @relation(SW-HLTH-001, scope=function)
+    """
+    # Anchored on the uptime, not on a count of records: the first record comes at start-up,
+    # and each period may last a tick longer (k_msleep() waits at least the period).
+    lines, records = read_health_until(
+        dut, lambda record: as_int(record, "uptime_us") >= ENDURANCE_US
+    )
+    last = records[-1]
+
+    uptime_us = as_int(last, "uptime_us")
+    samples = as_int(last, "samples_acquired")
+    assert abs(samples - uptime_us // SAMPLE_PERIOD_US) <= 20, "acquisition behind the sensor"
+    assert abs(as_int(last, "windows_processed") - ((samples - 1024) // 512 + 1)) <= 1
+    assert as_int(last, "detections_published") == as_int(last, "windows_processed")
+    for field in ("samples_lost", "publications_dropped", "log_messages_dropped"):
+        assert as_int(last, field) == 0, f"{field} is not 0"
+    for field in ("errors_sensor", "errors_acquisition", "errors_detector"):
+        assert as_int(last, field) == 0, f"{field} is not 0"
+    assert all(record["state"] == "running" for record in records)
+
+    # Every detection record printed, none missing nor repeated, all normal.
+    ends = [d.end_us for d in parse_detections(lines)]
+    assert ends == [WINDOW_END_FIRST_US + i * WINDOW_HOP_US for i in range(len(ends))]
+    assert all(d.decision == "normal" for d in parse_detections(lines))

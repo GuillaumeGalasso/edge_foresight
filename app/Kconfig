@@ -27,4 +27,58 @@ config EF_HEALTH_PERIOD_S
 	  published at each period (SW-HLTH-004, TBD-08 of the system
 	  requirements).
 
+menu "Replay sensor"
+
+choice EF_REPLAY_RECORDING
+	prompt "Recording replayed by the sensor"
+	default EF_REPLAY_RECORDING_NORMAL
+	help
+	  Recording played by the replay sensor (tests/data/), until the
+	  real accelerometer adapter replaces it.
+
+config EF_REPLAY_RECORDING_NORMAL
+	bool "Normal vibration"
+
+config EF_REPLAY_RECORDING_ANOMALY
+	bool "Anomaly (vibration above the threshold)"
+
+config EF_REPLAY_RECORDING_GAP
+	bool "Normal vibration with a gap in the numbering"
+
+endchoice
+
+config EF_REPLAY_STOP_AT_END
+	bool "Stop at the end of the recording"
+	help
+	  Deliver nothing more at the end of the recording, as a sensor
+	  that falls silent. By default, the recording loops.
+
+choice EF_REPLAY_FAULT
+	prompt "Fault injected by the replay sensor"
+	default EF_REPLAY_FAULT_NONE
+
+config EF_REPLAY_FAULT_NONE
+	bool "None"
+
+config EF_REPLAY_FAULT_ABSENT
+	bool "Absent: the sensor does not start"
+
+config EF_REPLAY_FAULT_STOPS_RESPONDING
+	bool "Stops responding: reads fail after a number of samples"
+	select EF_REPLAY_STOP_AT_END
+	help
+	  The replay counts the samples in the recording: it cannot loop
+	  with this fault, so the recording stops at its end too.
+
+endchoice
+
+config EF_REPLAY_RESPOND_SAMPLES
+	int "Samples delivered before the sensor stops responding"
+	default 1500
+	help
+	  Used with EF_REPLAY_FAULT_STOPS_RESPONDING only; below the length
+	  of the recording, or the end of the recording comes first.
+
+endmenu
+
 source "Kconfig.zephyr"
