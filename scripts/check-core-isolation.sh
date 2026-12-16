@@ -21,10 +21,13 @@ echo "==> Checking the includes of the core"
   python3 -I edge_foresight/scripts/check_core_includes.py edge_foresight
 
 echo "==> Building the isolation probe (expected to fail)"
-mkdir -p "$(dirname "${LOG_FILE}")"
-if "${EF_REPO_DIR}/scripts/container.sh" \
-  west build -p auto -b "${BOARD}" -d "${BUILD_DIR}" "${EF_DEFAULT_APP}" \
-  -t ef_core_isolation_probe >"${LOG_FILE}" 2>&1; then
+# The container creates the directory and writes the log: on a Linux host (the CI runner), the
+# container user is not the host user and could not write into a directory the host created.
+# shellcheck disable=SC2016  # expanded inside the container, not here
+if "${EF_REPO_DIR}/scripts/container.sh" bash -c '
+  mkdir -p "$1" &&
+    west build -p auto -b "$2" -d "$1" "$3" -t ef_core_isolation_probe >"$1/probe.log" 2>&1
+' _ "${BUILD_DIR}" "${BOARD}" "${EF_DEFAULT_APP}"; then
   ef_die "the isolation probe compiled: the core can see RTOS headers (see ${LOG_FILE})"
 fi
 if ! grep -q "zephyr/kernel.h: No such file" "${LOG_FILE}"; then

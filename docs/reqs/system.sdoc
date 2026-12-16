@@ -839,7 +839,7 @@ Builds shall be reproducible from the repository alone, using a pinned toolchain
 
 [REQUIREMENT]
 UID: SYS-CON-011
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Inspection
 TITLE: Same scripts locally and in CI
 STATEMENT: >>>
@@ -848,7 +848,7 @@ Every CI step shall call a script of the repository that can be run identically 
 
 [REQUIREMENT]
 UID: SYS-CON-012
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Continuous integration
 STATEMENT: >>>

@@ -28,7 +28,7 @@ Each unit test suite is a small Zephyr test application (ztest), run by Twister,
 - **Reference records** (`golden/`): the replay is deterministic, so the first detection records of the normal and anomaly recordings are compared line by line; any change of the processing shows, even when the decisions stay the same.
 - **Independence**: each test function starts the firmware from the beginning.
 - **Health records**: the first one comes at start-up (uptime 0), then one per period (`CONFIG_EF_HEALTH_PERIOD_S`, pinned to 10 s in `test.conf`). A period may last a tick longer (`k_msleep()` waits at least its delay): long tests are anchored on the uptime, never on a count of records.
-- **Quick and slow**: the endurance scenario is tagged `slow`. `scripts/test.sh --tag integration` runs every scenario; `--exclude-tag slow` (Twister) leaves it out, for a quick run (pull requests, later).
+- **Quick and slow**: the endurance scenario is tagged `slow`. `scripts/test.sh --tag integration` runs every scenario; `scripts/test.sh -- --exclude-tag slow` leaves it out: pull requests run the quick scenarios, the night runs everything (CI note).
 - **Console**: the records go to the console straight from `printk` (`CONFIG_LOG_PRINTK=n`), never through the deferred log, which would delay them by up to a second and could overwrite them.
 
 | Scenario | Replay options | Checks |

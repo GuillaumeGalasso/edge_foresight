@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft |
+| **Status** | Accepted (simulation pipeline and attested artifacts); hardware flow planned |
 | **Requirements** | SYS-CON-010 to SYS-CON-014, SYS-CON-018, SYS-CON-019, SYS-SEC-002, SYS-SEC-017 |
 | **Decisions** | ADR-0003 (hardware test security) |
 | **Architecture** | [Verification](../architecture.md#95-verification) |
@@ -11,28 +11,64 @@
 
 ```mermaid
 flowchart TB
-    pr["Pull request"] --> b["Build all targets<br/>build-board.sh"]
-    b --> t["Simulation tests<br/>sim.sh"]
-    b --> sb["SBOM"]
-    b --> a["Attest artifacts"]
-    t --> c["Coverage"]
-    t --> tr["Traceability<br/>trace.sh"]
-    c --> pages["GitHub Pages<br/>reports and badges"]
-    tr --> pages
-    sb --> pages
-    a --> hw["Local hardware tests<br/>maintainer"]
+    pr["Pull request to main<br/>or commit on main"] --> t["Isolation and simulation tests<br/>check-core-isolation.sh, test.sh"]
+    pr --> b["Builds of every board and configuration<br/>build-all.sh, package-board.sh"]
+    t --> a["Attest the board artifacts<br/>main only"]
+    b --> a
+    a --> hw["Hardware tests<br/>maintainer's machine, pull model"]
     hw --> st["Commit status"]
+    n["Every night on main"] --> all["All simulation tests,<br/>slow scenarios included"]
 ```
 
-| Script | Role |
-|---|---|
-| `scripts/setup.sh` | West workspace, module update, NXP blobs |
-| `scripts/sim.sh` | Build and test on `native_sim`, JUnit report |
-| `scripts/build-board.sh` | Build for a board, size report against the memory budget |
-| `scripts/trace.sh` | StrictDoc export and requirement coverage badge |
-| `scripts/hw-test.sh` | Hardware test flow on the maintainer's machine (below) |
+| Workflow | When | Jobs |
+|---|---|---|
+| `.github/workflows/ci.yml` | Pull request to `main`, commit on `main`, manual | **Isolation and simulation tests**: core isolation, then unit and integration tests with the sanitizers, without the `slow` scenarios. **Builds of every board and configuration**: the build matrix, then the board artifacts and their manifest. **Attest the board artifacts**: on `main` only, once both jobs passed. |
+| `.github/workflows/nightly.yml` | Every night at 02:17 UTC, manual | **All simulation tests**: every scenario, the `slow` ones included (endurance), with the sanitizers. |
 
-Every workflow step only calls one of these scripts. Generated reports are published to GitHub Pages, never committed.
+Each job runs on a GitHub-hosted runner, in the same toolchain image as on the maintainer's machine, built by `scripts/setup.sh` from `.devcontainer/Dockerfile`. Each step calls a repository script (SYS-CON-011); the only steps that do not are the preparation of the runner (free disk space, let the container user write the workspace) and the actions that upload, download and attest.
+
+| Script | Role | CI |
+|---|---|---|
+| `scripts/setup.sh` | Toolchain image, west workspace, SDK check | every job |
+| `scripts/check-core-isolation.sh` | Isolation of the portable core (SW-PORT-003) | tests |
+| `scripts/test.sh` | Unit and integration tests on `native_sim`, sanitizers, JUnit report; fails if Twister guessed the status of a test | tests, nightly |
+| `scripts/build-all.sh` | Build matrix: `native_sim` dev, board dev, board prod | builds |
+| `scripts/package-board.sh` | Board binaries and test scripts into `build/dist`, with `SHA256SUMS` | builds |
+| `scripts/twister_summary.py` | Markdown summary of a Twister run | job summary |
+
+Results:
+
+- **Job summary**: one line per test scenario, the failed test cases.
+- **Artifacts**: `test-reports` (JUnit, JSON, Twister log; 14 days), `failed-test-logs` on failure (7 days), `board-artifacts` (30 days).
+- **Merge**: a ruleset on `main` requires both CI jobs to pass (SYS-CON-012).
+
+### Quick and slow
+
+A pull request runs the quick scenarios (`--exclude-tag slow`): the feedback comes in minutes. The night runs everything. A scenario goes into `slow` when it lasts minutes of simulated time; on the board, where time is real, it lasts its full duration.
+
+### Who can run it
+
+- Only this repository runs the jobs: each job checks `github.repository`, so a fork that keeps the workflows never runs them, and a pull request from a fork runs nothing.
+- The token is read-only in every job (`permissions: {}` at the top, `contents: read` per job). Only the attest job may sign (`id-token`, `attestations`), and only for a commit on `main`.
+- No secret is used. `pull_request_target` is never used: it would run with the rights of this repository on code from a fork.
+- Third-party actions are pinned by commit SHA, the version in a comment. A tag can be moved; a SHA cannot.
+- `actions/checkout` does not keep the token in the workspace (`persist-credentials: false`): the scripts that run afterwards cannot push.
+
+## Board artifacts
+
+`scripts/package-board.sh` gathers, after the build matrix:
+
+```text
+build/dist/
+├── frdm_mcxn947_mcxn947_cpu0-dev/   zephyr.elf, zephyr.bin
+├── frdm_mcxn947_mcxn947_cpu0-prod/  zephyr.elf, zephyr.bin
+├── tests.tar.gz                     the test scripts (tests/integration)
+└── SHA256SUMS
+```
+
+The binaries are built with `SOURCE_DATE_EPOCH` set to the last commit; the test archive is reproducible (fixed order, owner, modes, date and gzip header). On `main`, the attest job checks the files against `SHA256SUMS`, then creates a build provenance attestation (SLSA, Sigstore) for each of them with `actions/attest`.
+
+What an attestation proves: these bytes were built by this workflow, in this repository, from this commit. What it does not prove: that the code is harmless or correct. Hence the review before any hardware test (SYS-CON-018).
 
 ## Hardware test flow (pull model)
 
@@ -51,13 +87,20 @@ sequenceDiagram
     L->>GH: commit status, badge, release asset
 ```
 
-Commands used at each step:
+Steps 1 and 2 are in place (`ci.yml`). Steps 3 and 4, by hand until `scripts/hw-test.sh` (planned):
 
-1. CI build: `twister --build-only`, then a SHA-256 manifest and `actions/attest-build-provenance`.
-2. Download: `gh run download`.
-3. Verification: `gh attestation verify` on the binaries and the test scripts.
-4. Hardware tests: `twister --test-only --device-testing`.
-5. Report: commit status through the GitHub API, badge JSON, release asset.
+```bash
+gh run download <run id> -n board-artifacts -D dist
+cd dist
+shasum -a 256 --check SHA256SUMS
+for f in $(cut -d' ' -f3 SHA256SUMS); do
+  gh attestation verify "$f" -R GuillaumeGalasso/edge_foresight \
+    --signer-workflow GuillaumeGalasso/edge_foresight/.github/workflows/ci.yml \
+    --source-ref refs/heads/main
+done
+```
+
+`--signer-workflow` and `--source-ref` reject an artifact attested by another workflow or from another branch than `main`.
 
 Rules:
 
@@ -67,3 +110,10 @@ Rules:
 - Results are reported with a fine-grained token limited to this repository, with the commit status permission only, and an expiry date.
 - No self-hosted runner reachable from forks or pull requests.
 - Workflows declare minimal `permissions`, never use `pull_request_target`, and pin third-party actions by commit SHA.
+
+## Next
+
+- Traceability report and requirement coverage badge (`scripts/trace.sh`), published to GitHub Pages with the test badge.
+- `scripts/hw-test.sh`: the flow above, then the commit status.
+- Code coverage, SBOM.
+- Cache of the west workspace and of the toolchain image, if the setup time calls for it.
