@@ -1,0 +1,157 @@
+# Copyright (c) 2026 Guillaume Galasso
+# SPDX-License-Identifier: Apache-2.0
+#
+# Continuous integration: every pull request to main and every commit on main.
+# Each step calls a repository script, the same as on the maintainer's machine (SYS-CON-011);
+# see docs/design/notes/ci.md.
+#
+# Security (ADR-0003, SYS-CON-018):
+#  - jobs run only in this repository, never for a pull request from a fork;
+#  - read-only token, no secret; only the attest job may sign, and only on main;
+#  - third-party actions pinned by commit SHA; no pull_request_target.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A new push to a pull request cancels its previous run; runs on main all finish, so every
+  # commit on main gets its attested artifacts.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Isolation and simulation tests
+    if: >-
+      github.repository == 'GuillaumeGalasso/edge_foresight' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Free disk space for the toolchain image
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: edge_foresight
+          persist-credentials: false
+
+      - name: Let the container user write the workspace
+        # The image user (uid 1000) is not the runner user (uid 1001).
+        run: chmod -R a+rwX "${GITHUB_WORKSPACE}"
+
+      - name: Toolchain image and west workspace
+        run: edge_foresight/scripts/setup.sh
+
+      - name: Core isolation
+        run: edge_foresight/scripts/check-core-isolation.sh
+
+      - name: Unit and integration tests (sanitizers, without the slow scenarios)
+        run: edge_foresight/scripts/test.sh -- --exclude-tag slow
+
+      - name: Test summary
+        if: ${{ !cancelled() && hashFiles('build/twister/twister.json') != '' }}
+        run: python3 -I edge_foresight/scripts/twister_summary.py build/twister/twister.json >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports
+          path: |
+            build/twister/twister.json
+            build/twister/twister_report.xml
+            build/twister/twister.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Logs of the failed tests
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-test-logs
+          path: build/twister/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build:
+    name: Builds of every board and configuration
+    if: >-
+      github.repository == 'GuillaumeGalasso/edge_foresight' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Free disk space for the toolchain image
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: edge_foresight
+          persist-credentials: false
+
+      - name: Let the container user write the workspace
+        run: chmod -R a+rwX "${GITHUB_WORKSPACE}"
+
+      - name: Toolchain image and west workspace
+        run: edge_foresight/scripts/setup.sh
+
+      - name: Build all
+        run: edge_foresight/scripts/build-all.sh
+
+      - name: Board artifacts and their manifest
+        run: edge_foresight/scripts/package-board.sh
+
+      - name: Upload the board artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: board-artifacts
+          path: build/dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  attest:
+    name: Attest the board artifacts
+    needs: [test, build]
+    # Only commits on main whose tests passed are attested: the hardware tests run only on
+    # them (ADR-0003). An attestation proves where an artifact was built, not that it works.
+    if: >-
+      github.repository == 'GuillaumeGalasso/edge_foresight' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - name: Download the board artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: board-artifacts
+          path: dist
+
+      - name: Check them against their manifest
+        working-directory: dist
+        run: sha256sum --check --strict SHA256SUMS
+
+      - name: Build provenance attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS

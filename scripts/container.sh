@@ -50,7 +50,8 @@ if [[ $# -eq 0 ]]; then
   set -- bash
 fi
 
-docker run --rm ${tty_args[@]+"${tty_args[@]}"} \
+# No Docker Desktop hints after a failed command: some failures are expected (isolation probe).
+DOCKER_CLI_HINTS=false docker run --rm ${tty_args[@]+"${tty_args[@]}"} \
   -v "${ws_dir}:/workdir" \
   -w "/workdir" \
   -e SOURCE_DATE_EPOCH="${source_date_epoch}" \

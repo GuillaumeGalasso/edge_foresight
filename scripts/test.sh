@@ -63,4 +63,10 @@ echo "${EF_BOLD}==> Simulation tests on ${BOARD}${EF_RESET}"
   ${tags[@]+"${tags[@]}"} \
   ${extra[@]+"${extra[@]}"}
 
+# Twister passes a test whose markers it lost (START, PASS) and only warns about it: such a
+# test may have failed unseen, so the run fails.
+if grep -qE "without START detected|force status" "${EF_WS_DIR}/${OUT_DIR}/twister.log"; then
+  ef_die "Twister lost the markers of a test and guessed its status (see ${OUT_DIR}/twister.log)"
+fi
+
 echo "${EF_GREEN}==> All simulation tests passed${EF_RESET} (report: ${OUT_DIR}/twister_report.xml)"

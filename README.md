@@ -3,10 +3,8 @@
 **A secure edge-AI sensor for predictive maintenance — from the NPU to the robotics layer — built with industrial rigor, in the open.**
 
 [![CI](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/ci.yml/badge.svg)](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/endpoint?url=https://GuillaumeGalasso.github.io/edge_foresight/badges/tests.json)](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/endpoint?url=https://GuillaumeGalasso.github.io/edge_foresight/badges/coverage.json)](https://GuillaumeGalasso.github.io/edge_foresight/coverage/)
-[![Requirements verified](https://img.shields.io/endpoint?url=https://GuillaumeGalasso.github.io/edge_foresight/badges/requirements.json)](https://GuillaumeGalasso.github.io/edge_foresight/requirements/)
-[![Hardware tests](https://img.shields.io/endpoint?url=https://GuillaumeGalasso.github.io/edge_foresight/badges/hw-tests.json)](docs/design/notes/ci.md#hardware-test-flow-pull-model)
+[![Nightly](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/nightly.yml/badge.svg)](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/nightly.yml)
+<!-- Test, coverage, requirement and hardware test badges come with their GitHub Pages reports (docs/design/notes/ci.md#next). -->
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
 <!-- TODO: 10-second demo GIF: a tap on the sensor → anomaly detected on the NPU → message received by the robotics layer -->
