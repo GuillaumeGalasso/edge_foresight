@@ -1,0 +1,71 @@
+# Integration tests of the device firmware on native_sim: one scenario per
+# build of the firmware (replay recording, end of the recording, fault), each
+# checked by its pytest functions on the console output.
+common:
+  platform_allow:
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+  tags: integration
+  harness: pytest
+  timeout: 120
+
+tests:
+  edgeforesight.integration.normal:
+    extra_configs:
+      - CONFIG_EF_REPLAY_RECORDING_NORMAL=y
+    harness_config:
+      pytest_root:
+        - "pytest/test_firmware.py::test_normal_recording_gives_normal_detections"
+        - "pytest/test_firmware.py::test_normal_recording_gives_the_reference_records"
+        - "pytest/test_firmware.py::test_normal_recording_gives_a_healthy_record"
+
+  # Long run, apart from the quick scenarios: twister --exclude-tag slow skips it (pull
+  # requests); on the board, where time is real, it lasts its full ten minutes.
+  edgeforesight.integration.endurance:
+    tags:
+      - integration
+      - slow
+    timeout: 300
+    extra_configs:
+      - CONFIG_EF_REPLAY_RECORDING_NORMAL=y
+    harness_config:
+      pytest_root:
+        - "pytest/test_firmware.py::test_ten_minutes_without_loss_nor_drift"
+
+  edgeforesight.integration.anomaly:
+    extra_configs:
+      - CONFIG_EF_REPLAY_RECORDING_ANOMALY=y
+    harness_config:
+      pytest_root:
+        - "pytest/test_firmware.py::test_anomaly_recording_gives_anomalies"
+
+  edgeforesight.integration.gap:
+    extra_configs:
+      - CONFIG_EF_REPLAY_RECORDING_GAP=y
+    harness_config:
+      pytest_root:
+        - "pytest/test_firmware.py::test_gap_moves_the_windows_and_is_counted"
+
+  edgeforesight.integration.end_of_recording:
+    extra_configs:
+      - CONFIG_EF_REPLAY_STOP_AT_END=y
+    harness_config:
+      pytest_root:
+        - "pytest/test_firmware.py::test_sensor_falling_silent_enters_fault"
+        - "pytest/test_firmware.py::test_fault_is_reported_in_the_health_record"
+
+  edgeforesight.integration.sensor_absent:
+    extra_configs:
+      - CONFIG_EF_REPLAY_FAULT_ABSENT=y
+    harness_config:
+      pytest_root:
+        - "pytest/test_firmware.py::test_absent_sensor_enters_fault_at_start_up"
+
+  edgeforesight.integration.sensor_stops_responding:
+    extra_configs:
+      - CONFIG_EF_REPLAY_FAULT_STOPS_RESPONDING=y
+      - CONFIG_EF_REPLAY_RESPOND_SAMPLES=1500
+    harness_config:
+      pytest_root:
+        - "pytest/test_firmware.py::test_read_errors_then_silence_enter_fault"

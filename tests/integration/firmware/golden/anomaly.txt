@@ -1,0 +1,10 @@
+detection end_us=1024000 decision=anomaly score_milli=1787 detector=reference model=0.0.0
+detection end_us=1536000 decision=anomaly score_milli=1787 detector=reference model=0.0.0
+detection end_us=2048000 decision=anomaly score_milli=1787 detector=reference model=0.0.0
+detection end_us=2560000 decision=anomaly score_milli=1786 detector=reference model=0.0.0
+detection end_us=3072000 decision=anomaly score_milli=1782 detector=reference model=0.0.0
+detection end_us=3584000 decision=anomaly score_milli=1791 detector=reference model=0.0.0
+detection end_us=4096000 decision=anomaly score_milli=1794 detector=reference model=0.0.0
+detection end_us=4608000 decision=anomaly score_milli=1785 detector=reference model=0.0.0
+detection end_us=5120000 decision=anomaly score_milli=1781 detector=reference model=0.0.0
+detection end_us=5632000 decision=anomaly score_milli=1790 detector=reference model=0.0.0

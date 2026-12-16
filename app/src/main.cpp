@@ -29,6 +29,8 @@
 #include "core/application.hpp"
 #include "core/health_monitor.hpp"
 #include "ports/sensor.hpp"
+#include "recordings/anomaly.hpp"
+#include "recordings/gap.hpp"
 #include "recordings/normal.hpp"
 
 using namespace ef;
@@ -61,6 +63,22 @@ constexpr core::ApplicationConfig kAppConfig = {
                     .window = {.length = kWindowLength, .hop = kWindowHop},
                     .silence_periods = kSilencePeriods},
     .threshold_mg = kThresholdMg};
+
+// Replay sensor, from the build configuration (app/Kconfig, "Replay sensor"): which recording,
+// what at its end, which fault. The integration tests build the firmware with other values.
+constexpr adapter::replay::Recording kRecording =
+    IS_ENABLED(CONFIG_EF_REPLAY_RECORDING_ANOMALY) ? recordings::kAnomaly
+    : IS_ENABLED(CONFIG_EF_REPLAY_RECORDING_GAP)   ? recordings::kGap
+                                                   : recordings::kNormal;
+
+constexpr adapter::replay::ReplayConfig kReplayConfig{
+    .at_end = IS_ENABLED(CONFIG_EF_REPLAY_STOP_AT_END) ? adapter::replay::AtEnd::Stop
+                                                       : adapter::replay::AtEnd::Restart,
+    .fault = IS_ENABLED(CONFIG_EF_REPLAY_FAULT_ABSENT) ? adapter::replay::Fault::Absent
+             : IS_ENABLED(CONFIG_EF_REPLAY_FAULT_STOPS_RESPONDING)
+                 ? adapter::replay::Fault::StopsResponding
+                 : adapter::replay::Fault::None,
+    .respond_samples = CONFIG_EF_REPLAY_RESPOND_SAMPLES};
 
 // Threads: priority (smaller is higher, main is 0) and stack, first sizing (concurrency note)
 
@@ -182,10 +200,7 @@ int main(void)
     static adapter::zephyr::ZephyrClock system_clock;
     static adapter::zephyr::ZephyrLog system_log;
     static adapter::zephyr::ConsoleTransport system_transport;
-    static adapter::replay::ReplaySensor replay_sensor{
-        system_clock,
-        recordings::kNormal,
-        {adapter::replay::AtEnd::Restart, adapter::replay::Fault::None, 0}};
+    static adapter::replay::ReplaySensor replay_sensor{system_clock, kRecording, kReplayConfig};
     static core::Application app{replay_sensor, system_clock, system_log, system_transport};
     static core::HealthMonitor health_monitor(system_clock, system_log, system_transport);
 
