@@ -9,10 +9,20 @@
  */
 
 #include "adapters/zephyr/diag_shell.hpp"
+#include "adapters/zephyr/console_format.hpp"
 
 #include <cstddef>
 
 #include <zephyr/shell/shell.h>
+
+namespace
+{
+
+ef::core::Application* g_app_ptr = nullptr;
+const ef::core::HealthMonitor* g_health_ptr = nullptr;
+const char* g_version_string = nullptr;
+
+} // namespace
 
 namespace ef::adapter::zephyr
 {
@@ -23,9 +33,9 @@ namespace ef::adapter::zephyr
 void diag_shell_attach(core::Application& app, const core::HealthMonitor& monitor,
                        const char* version)
 {
-    (void)app;
-    (void)monitor;
-    (void)version;
+    g_app_ptr = &app;
+    g_health_ptr = &monitor;
+    g_version_string = version;
 }
 
 namespace
@@ -37,6 +47,21 @@ int cmd_status(const struct shell* sh, std::size_t argc, char** argv)
     (void)sh;
     (void)argc;
     (void)argv;
+
+    if ((g_app_ptr != nullptr) & (g_health_ptr != nullptr))
+    {
+
+        const Health health = g_health_ptr->record(g_app_ptr->status());
+
+        shell_print(sh, "status version=%s state=%s cause=\"%s\" uptime_us=%lld", g_version_string,
+                    state_name(g_app_ptr->state()), event_name(g_app_ptr->last_event()),
+                    health.uptime_us);
+    }
+    else
+    {
+        shell_print(sh, "not ready");
+    }
+
     return 0;
 }
 
@@ -46,6 +71,25 @@ int cmd_counters(const struct shell* sh, std::size_t argc, char** argv)
     (void)sh;
     (void)argc;
     (void)argv;
+
+    if ((g_app_ptr != nullptr) & (g_health_ptr != nullptr))
+    {
+
+        std::array<char, kLineBufferSize> line{};
+
+        const Health health = g_health_ptr->record(g_app_ptr->status());
+        const bool res = (format_health(health, line) > 0);
+
+        if (res)
+        {
+            shell_print(sh, "%s", line.data());
+        }
+    }
+    else
+    {
+        shell_print(sh, "not ready");
+    }
+
     return 0;
 }
 
@@ -55,6 +99,46 @@ int cmd_recover(const struct shell* sh, std::size_t argc, char** argv)
     (void)sh;
     (void)argc;
     (void)argv;
+
+    if ((g_app_ptr != nullptr) & (g_health_ptr != nullptr))
+    {
+        if (g_app_ptr->state() == OperatingState::Fault)
+        {
+            // get current recovery requests handled before recovery request
+            std::uint32_t nb_reqs = g_app_ptr->recovery_requests_handled();
+
+            // get current uptime
+            std::int64_t start_time_ms = k_uptime_get();
+            // request recovery
+            g_app_ptr->request_recovery();
+
+            // active wait until efective or timeout
+            while (((start_time_ms + kRecoverTimeoutMs) > k_uptime_get()) &&
+                   (g_app_ptr->recovery_requests_handled() == nb_reqs))
+            {
+                k_msleep(10);
+            }
+
+            if (g_app_ptr->recovery_requests_handled() != nb_reqs)
+            {
+                shell_print(sh, "recover state=%s cause=\"%s\"", state_name(g_app_ptr->state()),
+                            event_name(g_app_ptr->last_event()));
+            }
+            else
+            {
+                shell_print(sh, "recover timeout");
+            }
+        }
+        else
+        {
+            shell_print(sh, "recover refused state=%s", state_name(g_app_ptr->state()));
+        }
+    }
+    else
+    {
+        shell_print(sh, "not ready");
+    }
+
     return 0;
 }
 
@@ -64,14 +148,12 @@ int cmd_recover(const struct shell* sh, std::size_t argc, char** argv)
 
 // Registration: in the same file as diag_shell_attach(), which the composition root calls, so
 // that the linker keeps this file, and the commands with it, from the static library.
-SHELL_STATIC_SUBCMD_SET_CREATE(ef_subcommands,
-                               SHELL_CMD(status, NULL,
-                                         "Version, operating state with its cause, uptime.",
-                                         ef::adapter::zephyr::cmd_status),
-                               SHELL_CMD(counters, NULL, "Health record at this instant.",
-                                         ef::adapter::zephyr::cmd_counters),
-                               SHELL_CMD(recover, NULL, "Recovery from Fault.",
-                                         ef::adapter::zephyr::cmd_recover),
-                               SHELL_SUBCMD_SET_END);
+SHELL_STATIC_SUBCMD_SET_CREATE(
+    ef_subcommands,
+    SHELL_CMD(status, NULL, "Version, operating state with its cause, uptime.",
+              ef::adapter::zephyr::cmd_status),
+    SHELL_CMD(counters, NULL, "Health record at this instant.", ef::adapter::zephyr::cmd_counters),
+    SHELL_CMD(recover, NULL, "Recovery from Fault.", ef::adapter::zephyr::cmd_recover),
+    SHELL_SUBCMD_SET_END);
 
 SHELL_CMD_REGISTER(ef, &ef_subcommands, "EdgeForesight diagnostic commands", NULL);

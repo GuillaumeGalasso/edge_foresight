@@ -25,14 +25,7 @@ HealthMonitor::HealthMonitor(const Clock& clock, const Log& log, Transport& tran
 Health HealthMonitor::record(const CoreStatus& status) const
 {
     (void)status;
-    return Health{};
-}
-
-/// @relation(SW-HLTH-003, scope=function)
-/// @relation(SW-HLTH-004, scope=function)
-void HealthMonitor::publish(const CoreStatus& status)
-{
-    const Health health_status{
+    return Health{
         .uptime_us = static_cast<std::uint64_t>(clock_.now_us().count()),
         .activity =
             {
@@ -56,7 +49,13 @@ void HealthMonitor::publish(const CoreStatus& status)
             },
         .model_version = status.model_version,
         .state = status.state};
+}
 
+/// @relation(SW-HLTH-003, scope=function)
+/// @relation(SW-HLTH-004, scope=function)
+void HealthMonitor::publish(const CoreStatus& status)
+{
+    const Health health_status = record(status);
     transport_.publish(health_status);
 }
 

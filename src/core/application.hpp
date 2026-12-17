@@ -58,9 +58,9 @@ struct ApplicationConfig
  * (atomic, from process() to acquire()). Any other thread (health, shell) may
  * call status() or the accessors: they only read counters and the state, each
  * written by one thread and readable from any (atomic). The application does
- * not know the health component: the composition root gives it status(). The log, the clock and the transport
- * are ready before construction (composition root); the transport may be called
- * from several threads. Not copyable; the ports must outlive it.
+ * not know the health component: the composition root gives it status(). The log, the clock and the
+ * transport are ready before construction (composition root); the transport may be called from
+ * several threads. Not copyable; the ports must outlive it.
  */
 class Application
 {
@@ -185,6 +185,8 @@ class Application
     std::array<Sample, kMaxWindowLength> window_;
     std::atomic<bool> acquisition_stop_requested_{
         false}; ///< Raised by process(), taken by acquire().
+    std::atomic<bool> recover_requested_{false};
+    std::atomic<std::uint32_t> recover_handled_count_{0};
 };
 
 } // namespace ef::core

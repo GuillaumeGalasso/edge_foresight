@@ -70,11 +70,20 @@ Status Application::start(ApplicationConfig config)
 /// @relation(SW-APP-007, scope=function)
 void Application::acquire()
 {
-    // Read and reset in one operation: a request cannot be lost between the two. Acquire:
-    // everything process() did before raising the request is visible here.
-    if (acquisition_stop_requested_.exchange(false, std::memory_order_acquire))
+    if (acquisition_stop_requested_.load(std::memory_order_acquire) ||
+        recover_requested_.load(std::memory_order_acquire))
     {
-        (void)acquisition_.stop();
+        // Read and reset in one operation: a request cannot be lost between the two. Acquire:
+        // everything process() did before raising the request is visible here.
+        if (acquisition_stop_requested_.exchange(false, std::memory_order_acquire))
+        {
+            (void)acquisition_.stop();
+        }
+        if (recover_requested_.exchange(false, std::memory_order_acquire))
+        {
+            (void)recover();
+            saturating_increment(recover_handled_count_, 1);
+        }
     }
     else if (acquisition_.running())
     {
@@ -165,11 +174,14 @@ Status Application::recover()
 
 // TODO: ton code (ticket 14, step 1). These bodies only make the tests build.
 /// @relation(SW-DIAG-003, scope=function)
-void Application::request_recovery() {}
+void Application::request_recovery()
+{
+    recover_requested_.store(true, std::memory_order_release);
+}
 
 std::uint32_t Application::recovery_requests_handled() const
 {
-    return 0;
+    return recover_handled_count_.load(std::memory_order_acquire);
 }
 
 OperatingState Application::state() const
