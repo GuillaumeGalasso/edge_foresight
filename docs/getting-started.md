@@ -18,7 +18,8 @@ flowchart TB
 |---|---|
 | Docker Desktop | Running before any script |
 | Git, GitHub CLI (`gh`) | SSH access to GitHub |
-| NXP LinkServer | Installed on the host, its folder added to `PATH`; only to flash the board |
+| NXP LinkServer | Installed on the host, its folder added to `PATH`; only to flash the board. Update the firmware of the MCU-Link probe once: `LinkServer probe #1 update auto` |
+| Python 3 | On the host, standard library only: `scripts/board_probe.py` |
 | FRDM-MCXN947 | Connected through the **MCU-Link** USB-C port, with a data cable |
 | MikroE Accel 4 Click | Plugged into the mikroBUS socket, board unpowered |
 
@@ -73,18 +74,40 @@ scripts/build.sh frdm_mcxn947/mcxn947/cpu0 --config prod
 scripts/flash.sh frdm_mcxn947/mcxn947/cpu0 --config prod
 ```
 
-`scripts/flash.sh` runs on the host and prints the SHA-256 of the flashed binary. Then open the serial console and press the **RESET** button of the board (not ISP):
+`scripts/flash.sh` runs on the host and prints the SHA-256 of the flashed binary. LinkServer leaves the processor halted after flashing: open the serial console first, then press the **RESET** button of the board (not ISP), so that the boot is not missed:
 
 ```sh
 ls /dev/cu.usbmodem*
 screen /dev/cu.usbmodemXXXX 115200
 ```
 
-**Expected:** `*** Booting Zephyr OS build v4.5.0 ***`, then the banner with the configuration that was flashed, for example:
+**Expected:** the Zephyr boot line, then the banner with the configuration that was flashed, and the application logs, for example:
 
 ```
-EdgeForesight 0.1.0-pre (a5a1c45e6536) prod on frdm_mcxn947/mcxn947/cpu0
+*** Booting Zephyr OS build 41d10b597304 ***
+EdgeForesight 0.1.0-pre (a5a1c45e6536) dev on frdm_mcxn947/mcxn947/cpu0
+[00:00:00.010,000] <inf> ef: app: Initializing -> Running: startup succeeded
 ```
+
+then one `detection` line per window, and a `health` line every 10 s. No `<inf>` line at all on the board while the simulation prints them: check that `CONFIG_LOG_BACKEND_UART=y` is in the `.config` of the build, `build/app/dev/frdm_mcxn947_mcxn947_cpu0/zephyr/.config` in the workspace (set by `app/boards/frdm_mcxn947_mcxn947_cpu0.conf`).
+
+The development build has a diagnostic shell on the same console (prompt `ef> `, absent from the production build):
+
+| Command | Shows |
+|---|---|
+| `ef status` | Version, state, cause of the last change, uptime |
+| `ef counters` | The health record at this instant |
+| `ef recover` | In Fault only: asks for a recovery and waits for it (1 s at most) |
+| `kernel thread stacks` | Stack peak of every thread |
+| `kernel thread list` | Threads, priorities, CPU time since the boot |
+
+The records keep coming while you type: a shell reply may be cut by a `detection` line. To record a run and the thread measurements without typing, start the probe, then press **RESET**:
+
+```sh
+python3 -I scripts/board_probe.py /dev/cu.usbmodemXXXX 60 board.log
+```
+
+It records the whole console to `board.log` for 60 s, then sends `kernel thread stacks` and `kernel thread list` and prints their replies; other commands can follow the log file name. Measured values and the sizing rule: [memory layout](design/notes/memory-layout.md#thread-stacks-measured-m1).
 
 Quit `screen` with `Ctrl+A`, then `K`, then `Y`. If the probe or the serial port is not listed, unplug the board for a few seconds and plug it back on the MCU-Link port.
 

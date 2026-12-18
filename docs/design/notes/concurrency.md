@@ -17,19 +17,21 @@
 
 ### First implementation (M1)
 
-| Thread | Zephyr priority | Wake-up | Calls | Stack (first sizing) |
+| Thread | Zephyr priority | Wake-up | Calls | Stack |
 |---|---|---|---|---|
-| Acquisition | 2 | Periodic timer, 10 ms | `Application::acquire()`, then gives the "samples" semaphore | 1536 bytes |
-| Processing | 5 | "Samples" semaphore (binary) | `Application::process()` | 2048 bytes |
-| Communication | 8 | Periodic, 50 ms | `ConsoleTransport::flush()` | 1536 bytes |
-| Health | 9 | Periodic, `CONFIG_EF_HEALTH_PERIOD_S` (10 s by default) | `HealthMonitor::publish(Application::status())` | 1536 bytes |
-| Shell (Zephyr) | 10 | A command on the console | Diagnostic commands: `status()`, `request_recovery()`, `HealthMonitor::record()` | Zephyr default (`CONFIG_SHELL_STACK_SIZE`) |
+| Acquisition | 2 | Periodic timer, 10 ms | `Application::acquire()`, then gives the "samples" semaphore | 1280 bytes |
+| Processing | 5 | "Samples" semaphore (binary) | `Application::process()` | 1280 bytes |
+| Communication | 8 | Periodic, 50 ms | `ConsoleTransport::flush()` | 1280 bytes |
+| Health | 9 | Periodic, `CONFIG_EF_HEALTH_PERIOD_S` (10 s by default) | `HealthMonitor::publish(Application::status())` | 512 bytes |
+| Shell (Zephyr) | 10 | A command on the console | Diagnostic commands: `status()`, `request_recovery()`, `HealthMonitor::record()` | 2048 bytes (Zephyr default) |
+| Logging (Zephyr) | 14 | A deferred log message | Formats the logs and writes them to the console UART | 768 bytes (Zephyr default) |
 
 - Preemptive priorities: a smaller number is a higher priority. The acquisition preempts the processing, never the reverse.
 - **Period of the acquisition**: one `collect()` reads at most 256 samples (8 reads of 32); 10 ms at 1 kHz is 10 samples, far from the limit and from the silence time-out (100 ms).
 - **Wake-up of the processing**: the acquisition gives a binary semaphore after each `acquire()`; the processing takes it and runs `process()`. A binary semaphore does not count: a late processing finds all the samples in the ring buffer and handles every complete window in one call, nothing is lost or processed twice. The processing also runs when no sample arrived, so that it sees the silence and the link.
 - **Communication**: the console transport is already safe between threads (its queues are locked for the removal only), and `flush()` formats outside the lock.
-- **Stacks**: first sizing from the largest locals (sensor batch of 32 samples, console line of 400 bytes, log message of 64 bytes) plus the RTOS calls. Native simulation does not measure stacks; the sizes are measured on the board with the thread analyzer and become limits then. The large buffers (ring buffer, window buffer, about 72 KB) live in the application, in static storage, never on a thread stack.
+- **Stacks**: measured on the board, sized by a rule (peak at most 70 % of the size); method, peaks and limits in the [memory layout note](memory-layout.md#thread-stacks-measured-m1). The first sizing came from the largest locals (sensor batch of 32 samples, console line of 400 bytes, log message of 64 bytes); native simulation does not measure stacks. The large buffers (ring buffer, window buffer, about 72 KB) live in the application, in static storage, never on a thread stack.
+- **One console UART, three writers**: the communication, the logging and the shell write to the same UART with no lock spanning a line, so a higher-priority writer can cut a line of a lower one (a record in the middle of a shell reply). The records, written by the highest-priority writer, stay whole, but it breaks the reading of shell replies; making the lines atomic is tracked in its own issue.
 - **Health**: a thread of its own, below the communication, so that a long period or a slow record never delays the console; it only reads, and publishes one record through the transport, which is safe between threads.
 - `start()` runs in `main` before the threads start; the four threads are created whatever its result (after a failure, the acquisition and the processing do nothing until a recovery); `main` then returns.
 - **Shell**: the Zephyr shell thread, lowest priority (`CONFIG_SHELL_THREAD_PRIORITY`), development configuration only. It starts with the kernel, before `main`: the commands answer `not ready` until the composition root attaches the application to them.

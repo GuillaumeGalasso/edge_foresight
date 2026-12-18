@@ -17,13 +17,13 @@
 | `model_a` / `model_b` | Active / staged model artifact | TBD (model ≈ 100 KB today) |
 | `storage_partition` | Settings, crash dump | TBD |
 
-Sizes are defined in the board devicetree overlay and checked by `scripts/build-board.sh` against the 80 % budget.
+Sizes will be defined in the board devicetree overlay and checked against the 80 % budget of SYS-PERF-004 (check to automate in the CI).
 
 ## RAM
 
 - Static allocation only; the tensor arena is sized at build time.
 - Reference point: the Zephyr `tflm_neutron` sample uses about 55 % of the RAM of the board, mostly because the model is copied to RAM (≈ 95 KB) next to a ≈ 60 KB tensor arena. Executing the model from flash removes the copy.
-- Stack usage of each thread is measured with the Zephyr thread analyzer and recorded here.
+- Stack usage of each thread is measured on the board and recorded below.
 
 ### Measured (M1, FRDM-MCXN947)
 
@@ -32,6 +32,37 @@ Sizes are defined in the board devicetree overlay and checked by `scripts/build-
 | `dev` (with the diagnostic shell) | 98 188 B (4.7 %) | 93 048 B (28.4 %) |
 | `prod` (no shell) | ≈ 71 KB (3.4 %) | ≈ 89 KB (27 %) |
 
-Production measured just before the recovery request; it adds a few bytes. The shell costs about 27 KB of flash and 4 KB of RAM, in development only. Most of the RAM is the sample buffers of the application, on purpose: the ring buffer (≈ 48 KB, two windows ahead, so the processing may lag without loss) and the window buffer (≈ 24 KB, the window in progress, contiguous). The rest (≈ 17 KB) is the kernel, the thread stacks, the log and the console queues.
+Production measured just before the recovery request; it adds a few bytes. Measured before the stack sizing below, which removes 2 304 B of RAM from both builds. The shell costs about 27 KB of flash and 4 KB of RAM, in development only. Most of the RAM is the sample buffers of the application, on purpose: the ring buffer (≈ 48 KB, two windows ahead, so the processing may lag without loss) and the window buffer (≈ 24 KB, the window in progress, contiguous). The rest (≈ 17 KB) is the kernel, the thread stacks, the log and the console queues.
 
 Levers, should the model need the room (tensor arena, M2): process a window in place in the ring buffer when it is contiguous (up to 24 KB); a compact sample (three 16-bit axes and a short sequence number, 8 bytes instead of 12; about 24 KB); a smaller ring (one window and a half), at the cost of margin against loss.
+
+### Thread stacks (measured, M1)
+
+**Method.** Development build on the board, `scripts/board_probe.py` (it records the console and sends `kernel thread stacks` and `kernel thread list`). Zephyr fills each stack with a known pattern when the thread is created; "usage" is the deepest byte overwritten since the boot, the **peak observed** on the paths that ran, not a worst case.
+
+**Two paths.** The normal run (replay to the end, detections, health every 10 s) and the deep path: the replay stops, the sensor goes silent, the state goes to Fault, then `ef status`, `ef counters` and `ef recover` from the shell, back to Running and to Fault again. The deep path raises the shell and the acquisition and processing threads; the normal run alone would have undersized them.
+
+**Rule.** Size = peak ÷ 0.7, rounded up to a multiple of 256 bytes: at least 30 % margin over the peak observed.
+
+| Thread | Peak, normal run | Peak, deep path | Size | Peak / size |
+|---|---|---|---|---|
+| Shell (Zephyr) | 1040 | 1416 | 2048 | 69 % |
+| Logging (Zephyr) | 512 | 512 | 768 | 67 % |
+| Communication | 844 | 844 | 1280 | 66 % |
+| Acquisition | 672 | 784 | 1280 | 61 % |
+| Processing | 296 | 784 | 1280 | 61 % |
+| Health | 248 | 248 | 512 | 48 % |
+| Interrupts (`IRQ 00`) | 264 | 264 | 2048 | 13 % |
+| Idle | 64 | 64 | 320 | 20 % |
+
+Bytes, FRDM-MCXN947, Zephyr v4.5.0, development build. The application stacks were 1536, 2048, 1536 and 1536 bytes before (first sizing): 2 304 B of RAM saved. The shell, logging, interrupt and idle stacks keep the Zephyr defaults; the interrupt stack is the next lever (about 1.5 KB) once the interrupts of the real sensor are measured.
+
+**Limits of the measurement.**
+- Only the paths that ran: an error branch, a time-out or a recovery during a burst that never happened is not in the peak.
+- Development build only: the production build has no shell, other log levels and may inline differently; it is not measured (no shell to ask).
+- A change of compiler, optimisation or Zephyr version invalidates the figures: measure again.
+- On the Cortex-M33, the interrupts run on their own stack, but each exception first saves the interrupted context on the stack of the thread (32 bytes, 104 when the thread uses the floating-point unit): a peak reached just as an interrupt arrives goes a little higher.
+
+**CPU.** During the normal run, the idle thread holds 97 to 99 % of the cycles since the boot, the communication about 1 %. It is an average since the boot: it says the mean load is low, not that deadlines are met, nor what a short burst costs. Latency and peaks need a trace over time (M2).
+
+Measuring the stacks automatically in the board tests, with a margin check, is tracked in its own issue.
