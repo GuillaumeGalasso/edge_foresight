@@ -40,14 +40,14 @@ gantt
 - **Robotics:** results printed on the console
 - **Security:** threat model, no secrets in the repository
 - **Observability:** structured logs, counters, diagnostic shell
-- **CI and quality:** reproducible builds, simulation tests, coverage, traceability, attested hardware tests
+- **CI and quality:** reproducible builds, simulation tests, traceability, attested hardware tests
 
 ### M2 — AI on the NPU (April 2027)
 
 - **Device:** accelerometer adapter, windowing, features, sensor failure handling, counters robust to long uptimes (the 32-bit sample count wraps after about 50 days at 1 kHz)
 - **AI and MLOps:** dataset, ML and baseline detectors, inference on NPU and CPU, evaluation gate, model metadata
 - **Observability:** latency and energy per inference
-- **CI and quality:** model evaluation in CI
+- **CI and quality:** model evaluation in CI, code coverage (moved from M1), commit status of the hardware tests
 
 ### M3 — Robotics (June 2027)
 
@@ -83,5 +83,5 @@ gantt
 
 | Milestone | Status |
 |---|---|
-| M1 | 🚧 In progress |
+| M1 | ✅ Delivered: [v0.1.0](https://github.com/GuillaumeGalasso/edge_foresight/releases/tag/v0.1.0), December 2026 (code coverage moved to M2) |
 | M2 – M6 | 📅 Planned |

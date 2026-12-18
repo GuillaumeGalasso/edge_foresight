@@ -52,9 +52,9 @@ Start here: **[layers of the firmware](docs/design/architecture.md#51-layers)** 
 
 | Role | Board | Status |
 |---|---|---|
-| Main target | NXP FRDM-MCXN947 (Cortex-M33, eIQ Neutron NPU) | 🚧 In progress |
+| Main target | NXP FRDM-MCXN947 (Cortex-M33, eIQ Neutron NPU) | ✅ Runs the firmware, tested by the CI artifacts (v0.1.0) |
 | Sensors | MikroE Accel 4 Click (bring-up), then Accel 14 Click (ST IIS3DWB, vibration analysis) | 🚧 In progress |
-| Simulation | Zephyr `native_sim` | 🚧 In progress |
+| Simulation | Zephyr `native_sim` | ✅ Every test, on every commit |
 | Linux gateway and heterogeneous multi-core | NXP FRDM-IMX93 (Cortex-A55 + Cortex-M33, Ethos-U65 NPU) | 📅 Planned |
 
 ## Project status
