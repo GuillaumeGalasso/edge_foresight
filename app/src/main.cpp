@@ -89,19 +89,19 @@ constexpr adapter::replay::ReplayConfig kReplayConfig{
 // Threads: priority (smaller is higher, main is 0) and stack, first sizing (concurrency note)
 
 // Acquisition thread
-constexpr std::size_t kAcquisitionThreadStackSize = 1536;
+constexpr std::size_t kAcquisitionThreadStackSize = 1280;
 constexpr int kAcquisitionThreadPriority = 2;
 
 // Processing thread
-constexpr std::size_t kProcessingThreadStackSize = 2048;
+constexpr std::size_t kProcessingThreadStackSize = 1280;
 constexpr int kProcessingThreadPriority = 5;
 
 // Communication thread
-constexpr std::size_t kCommunicationThreadStackSize = 1536;
+constexpr std::size_t kCommunicationThreadStackSize = 1280;
 constexpr int kCommunicationThreadPriority = 8;
 
 // Health Monitoring thread
-constexpr std::size_t kHealthMonitoringThreadStackSize = 1536;
+constexpr std::size_t kHealthMonitoringThreadStackSize = 512;
 constexpr int kHealthMonitoringThreadPriority = 9;
 
 } // namespace
