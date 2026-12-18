@@ -1,9 +1,11 @@
-# Integration tests of the device firmware on native_sim: one scenario per
-# build of the firmware (replay recording, end of the recording, fault), each
-# checked by its pytest functions on the console output.
+# Integration tests of the device firmware, on native_sim and on the board: one scenario per
+# build of the firmware (replay recording, end of the recording, fault), each checked by its
+# pytest functions on the console output.
 common:
+  # The board builds come from scripts/build-board-tests.sh and run with scripts/hw-test.sh.
   platform_allow:
     - native_sim/native/64
+    - frdm_mcxn947/mcxn947/cpu0
   integration_platforms:
     - native_sim/native/64
   tags: integration

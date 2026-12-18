@@ -857,7 +857,7 @@ On each change proposed to the main branch, the CI shall build all targets and r
 
 [REQUIREMENT]
 UID: SYS-CON-013
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Inspection, Test
 TITLE: Hardware tests on attested artifacts
 STATEMENT: >>>
@@ -902,7 +902,7 @@ The absence of run-time errors in the update verification and message parsing mo
 
 [REQUIREMENT]
 UID: SYS-CON-018
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Inspection
 TITLE: Control of hardware test execution
 STATEMENT: >>>

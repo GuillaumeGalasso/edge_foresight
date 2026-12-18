@@ -2,13 +2,16 @@
 # Copyright (c) 2026 Guillaume Galasso
 # SPDX-License-Identifier: Apache-2.0
 #
-# Gathers what the hardware tests use, after scripts/build-all.sh: the board binaries of each
-# configuration and the test scripts, with a SHA-256 manifest. The CI attests this directory
+# Gathers what the hardware tests use, after scripts/build-all.sh and
+# scripts/build-board-tests.sh: the board binaries of each configuration, the firmware of each
+# integration scenario and the test scripts, with a SHA-256 manifest. The CI attests this directory
 # (ADR-0003); the maintainer verifies it before flashing.
 #
 # Output (relative to the workspace): build/dist/
 #   <board>-<config>/zephyr.elf, zephyr.bin   (the board's flash tools take either)
-#   tests.tar.gz      the test scripts, reproducible (fixed order, owner and date)
+#   scenarios/<scenario>/zephyr.elf           (firmware of each integration scenario)
+#   tests.tar.gz      the test scripts, reproducible (fixed order, owner and date): the
+#                     integration tests and the host scripts of scripts/hw-test.sh
 #   SHA256SUMS        one line per file, sha256sum format
 # Usage: scripts/package-board.sh
 set -euo pipefail
@@ -21,7 +24,7 @@ readonly CONFIGS=(dev prod)
 readonly DIST_DIR="${EF_WS_DIR}/build/dist"
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  sed -n '4,13s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  sed -n '4,16s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
   exit 0
 fi
 
@@ -45,11 +48,17 @@ for config in "${CONFIGS[@]}"; do
   done
 done
 
+scenarios_dir="${EF_WS_DIR}/build/board-tests"
+[[ -d "${scenarios_dir}" ]] || ef_die "${scenarios_dir} is missing: run scripts/build-board-tests.sh first"
+mkdir -p "${DIST_DIR}/scenarios"
+cp -R "${scenarios_dir}/." "${DIST_DIR}/scenarios/"
+
 # Test scripts: same bytes for the same commit (order, owner, modes, date and gzip header fixed).
 source_date_epoch="$(git -C "${EF_REPO_DIR}" log -1 --format=%ct)"
 tar --sort=name --mtime="@${source_date_epoch}" --owner=0 --group=0 --numeric-owner \
   --mode=u+rwX,go+rX,go-w \
-  --exclude=__pycache__ -C "${EF_REPO_DIR}" -cf - tests/integration |
+  --exclude=__pycache__ -C "${EF_REPO_DIR}" -cf - tests/integration \
+  scripts/board_bridge.py scripts/hw_report.py |
   gzip -n >"${DIST_DIR}/tests.tar.gz"
 
 (cd "${DIST_DIR}" && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort |

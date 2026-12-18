@@ -90,7 +90,7 @@ constexpr adapter::replay::ReplayConfig kReplayConfig{
 // most 70 % (memory layout note)
 
 // Acquisition thread
-constexpr std::size_t kAcquisitionThreadStackSize = 1280;
+constexpr std::size_t kAcquisitionThreadStackSize = 1792;
 constexpr int kAcquisitionThreadPriority = 2;
 
 // Processing thread
