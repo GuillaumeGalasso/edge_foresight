@@ -6,9 +6,11 @@ Each test runs the firmware built by its scenario (testcase.yaml) from the
 start, and checks its console output: the detection and health records
 printed by the console transport, and the log lines.
 
-The diagnostic shell shares the console: its prompt ("ef> ") may start a line
-before a record. Lines are read through clean(), and the regular expressions
-given to readlines_until() accept the prompt (P).
+The diagnostic shell is the output of the log (ADR-0009): the records and the
+log lines reach the console through it, whole, and it redraws its prompt
+("ef> ") around each of them, so one or more prompts may start a line. Lines are
+read through clean(), and the regular expressions given to readlines_until()
+accept the prompts (P).
 
 Simulated time runs faster than real time (test.conf): a test reads lines until
 what it waits for. To check that nothing more comes, it waits for a mark in
@@ -52,6 +54,7 @@ DETECTION_RE = re.compile(
 )
 HEALTH_RE = re.compile(r"^health (?P<fields>.*)$")
 LOG_RE = re.compile(r"<(?P<level>inf|wrn|err|dbg)> (?P<text>.*)$")
+DROPPED_RE = re.compile(r"--- \d+ messages dropped ---")
 
 
 def clean(line: str) -> str:
@@ -170,6 +173,27 @@ def detection_lines(lines: list[str]) -> list[str]:
 def assert_no_warning_nor_error(lines: list[str]) -> None:
     problems = logs(lines, "wrn") + logs(lines, "err")
     assert not problems, f"unexpected warnings or errors: {problems}"
+    assert_no_console_drop(lines)
+
+
+def assert_no_console_drop(lines: list[str]) -> None:
+    """No "--- N messages dropped ---" line: the log, or the shell queue behind it, lost
+    nothing. The shell counts its own drops apart from log_messages_dropped."""
+    drops = [clean(line) for line in lines if DROPPED_RE.search(line)]
+    assert not drops, f"console output dropped: {drops}"
+
+
+def assert_whole_records(lines: list[str]) -> None:
+    """Every line that holds a record is exactly one whole record: none cut, none glued to
+    another line."""
+    for line in lines:
+        text = clean(line)
+        if "detection " in text:
+            assert DETECTION_RE.match(text), f"detection record not whole: {text!r}"
+        if "health " in text:
+            assert HEALTH_RE.match(text) and text.endswith(" model=0.0.0"), (
+                f"health record not whole: {text!r}"
+            )
 
 
 def as_int(record: dict[str, str], field: str) -> int:
@@ -413,6 +437,8 @@ def test_ten_minutes_without_loss_nor_drift(dut: DeviceAdapter):
     ends = [d.end_us for d in parse_detections(lines)]
     assert ends == [WINDOW_END_FIRST_US + i * WINDOW_HOP_US for i in range(len(ends))]
     assert all(d.decision == "normal" for d in parse_detections(lines))
+    assert_no_console_drop(lines)
+    assert_whole_records(lines)
 
 
 # ---- Diagnostic commands ---------------------------------------------------------------
@@ -487,3 +513,33 @@ def test_recovery_after_the_end_of_the_recording_replays_it_again(dut: DeviceAda
     # the clock, later than the first replay).
     assert len(detections) == 2, f"expected 2 detections after the recovery, got {detections}"
     assert all(d.decision == "normal" for d in detections)
+
+
+def test_shell_replies_and_records_stay_whole_lines(dut: DeviceAdapter):
+    """Shell commands while the records keep coming: every reply, record and log line reaches
+    the console whole, none cut by another, nothing dropped (ADR-0009).
+
+    On native_sim, a line is never cut whatever the configuration (no thread switch in the
+    middle of a write of the host): the cut lines show on the board only, where
+    scripts/board_probe.py counts them. Here, the test guards the path through the shell:
+    its queue drops nothing under commands, and the replies stay whole.
+
+    @relation(SW-DIAG-002, scope=function)
+    @relation(SW-TCON-001, scope=function)
+    """
+    lines, _ = read_detections(dut, 1)
+
+    for _ in range(20):
+        read, counters = command(dut, "ef counters", "health ")
+        lines += read
+        assert parse_health([counters]), f"reply not whole: {counters!r}"
+        read, status = command(dut, "ef status", "status ")
+        lines += read
+        assert re.fullmatch(r'status version=\S+ state=running cause="[^"]+" uptime_us=\d+', status), (
+            f"reply not whole: {status!r}"
+        )
+    lines += read_until_next_health(dut)
+
+    assert len(parse_detections(lines)) >= 2, "records stopped during the commands"
+    assert_whole_records(lines)
+    assert_no_warning_nor_error(lines)

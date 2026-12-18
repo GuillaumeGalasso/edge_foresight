@@ -20,6 +20,7 @@ tests:
         - "pytest/test_firmware.py::test_normal_recording_gives_the_reference_records"
         - "pytest/test_firmware.py::test_normal_recording_gives_a_healthy_record"
         - "pytest/test_firmware.py::test_status_counters_and_refused_recovery_while_running"
+        - "pytest/test_firmware.py::test_shell_replies_and_records_stay_whole_lines"
 
   # Long run, apart from the quick scenarios: twister --exclude-tag slow skips it (pull
   # requests); on the board, where time is real, it lasts its full ten minutes.

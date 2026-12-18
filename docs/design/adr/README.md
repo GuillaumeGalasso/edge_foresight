@@ -14,6 +14,7 @@ One record per significant decision: hard to reverse, with real alternatives. Ea
 | [0006](0006-hardware-platforms-and-sensors.md) | Hardware platforms and sensors | Accepted |
 | [0007](0007-core-language.md) | Programming language of the device firmware | Accepted |
 | [0008](0008-port-dispatch.md) | Binding mechanism of the ports | Accepted |
+| [0009](0009-console-output-arbiter.md) | One arbiter for the console output | Accepted |
 
 ## Decisions to come
 
