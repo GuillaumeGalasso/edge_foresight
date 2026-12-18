@@ -69,7 +69,25 @@ const char* detector_name(ef::DetectorType detector)
     return string;
 }
 
-/// @return Name of @p state in the console lines.
+/// @return @p score x kScoreScale, rounded to the nearest, saturating at the largest uint32_t.
+std::uint32_t score_milli(float score)
+{
+    const float score_milli = std::round(score * kScoreScale);
+    std::uint32_t result = std::numeric_limits<std::uint32_t>::max();
+
+    if ((score_milli) < std::numeric_limits<std::uint32_t>::max())
+    {
+        result = static_cast<std::uint32_t>(score_milli);
+    }
+
+    return result;
+}
+
+} // namespace
+
+namespace ef::adapter::zephyr
+{
+
 const char* state_name(ef::OperatingState state)
 {
     const char* string = "unknown";
@@ -97,24 +115,6 @@ const char* state_name(ef::OperatingState state)
     return string;
 }
 
-/// @return @p score x kScoreScale, rounded to the nearest, saturating at the largest uint32_t.
-std::uint32_t score_milli(float score)
-{
-    const float score_milli = std::round(score * kScoreScale);
-    std::uint32_t result = std::numeric_limits<std::uint32_t>::max();
-
-    if ((score_milli) < std::numeric_limits<std::uint32_t>::max())
-    {
-        result = static_cast<std::uint32_t>(score_milli);
-    }
-
-    return result;
-}
-
-} // namespace
-
-namespace ef::adapter::zephyr
-{
 
 /// @relation(SW-TCON-001, scope=function)
 std::size_t format_detection(const Detection& record, std::span<char> line)

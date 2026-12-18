@@ -19,6 +19,7 @@ tests:
         - "pytest/test_firmware.py::test_normal_recording_gives_normal_detections"
         - "pytest/test_firmware.py::test_normal_recording_gives_the_reference_records"
         - "pytest/test_firmware.py::test_normal_recording_gives_a_healthy_record"
+        - "pytest/test_firmware.py::test_status_counters_and_refused_recovery_while_running"
 
   # Long run, apart from the quick scenarios: twister --exclude-tag slow skips it (pull
   # requests); on the board, where time is real, it lasts its full ten minutes.
@@ -54,6 +55,7 @@ tests:
       pytest_root:
         - "pytest/test_firmware.py::test_sensor_falling_silent_enters_fault"
         - "pytest/test_firmware.py::test_fault_is_reported_in_the_health_record"
+        - "pytest/test_firmware.py::test_recovery_after_the_end_of_the_recording_replays_it_again"
 
   edgeforesight.integration.sensor_absent:
     extra_configs:
@@ -61,6 +63,7 @@ tests:
     harness_config:
       pytest_root:
         - "pytest/test_firmware.py::test_absent_sensor_enters_fault_at_start_up"
+        - "pytest/test_firmware.py::test_absent_sensor_status_and_recovery_that_fails"
 
   edgeforesight.integration.sensor_stops_responding:
     extra_configs:

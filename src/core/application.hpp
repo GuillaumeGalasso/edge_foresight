@@ -57,10 +57,13 @@ struct ApplicationConfig
  * single consumer), in the state of the sensor (atomic), and in a stop request
  * (atomic, from process() to acquire()). Any other thread (health, shell) may
  * call status() or the accessors: they only read counters and the state, each
- * written by one thread and readable from any (atomic). The application does
- * not know the health component: the composition root gives it status(). The log, the clock and the transport
- * are ready before construction (composition root); the transport may be called
- * from several threads. Not copyable; the ports must outlive it.
+ * written by one thread at a time and readable from any (atomic). The shell
+ * may also ask for a recovery (request_recovery()): the acquisition thread runs
+ * it, and publishes that it did (recovery_requests_handled()). The application
+ * does not know the health component nor the shell: the composition root gives
+ * them status(). The log, the clock and the transport are ready before
+ * construction (composition root); the transport may be called from several
+ * threads. Not copyable; the ports must outlive it.
  */
 class Application
 {
@@ -94,9 +97,11 @@ class Application
      * sensor once the threads run.
      *
      * First applies a stop requested by process() (the acquisition is stopped,
-     * the sensor with it); otherwise collects the samples when the acquisition
-     * runs (a read failure is counted by the acquisition). Nothing else: no
-     * window, no state change. Never blocks.
+     * the sensor with it); then a recovery requested by request_recovery(): it
+     * runs recover() and counts the request as handled, whatever the result;
+     * otherwise collects the samples when the acquisition runs (a read failure
+     * is counted by the acquisition). Nothing else: no window, no other state
+     * change. Never blocks.
      */
     void acquire();
 
@@ -116,17 +121,35 @@ class Application
     /**
      * @brief Recovery command: from Fault only, back to Initializing, then the
      * start-up sequence again with the configuration of start(). Like start(),
-     * called while the acquisition side is idle: before the threads run, or on a
-     * single thread (the command path between threads comes with the
-     * diagnostic shell).
+     * called while the acquisition side is idle: before the threads run, on a
+     * single thread, or by acquire() on a request (request_recovery()). Once the
+     * threads run, other threads use request_recovery(), never recover().
      * @retval InvalidArgument Not in Fault; nothing changed.
      * @return Otherwise, as start().
      */
     Status recover();
 
     /**
+     * @brief Asks for a recovery, from any thread (the diagnostic shell): the
+     * acquisition thread, owner of the sensor, runs recover() at its next
+     * acquire(). In Fault, the processing side no longer changes the state, so
+     * the state has one writer at a time. Never blocks; two requests before the
+     * next acquire() are handled as one.
+     */
+    void request_recovery();
+
+    /**
+     * @brief Number of recovery requests handled by acquire() since
+     * construction, whatever their result; wraps. Any thread: the caller of
+     * request_recovery() waits for it to change, then reads the state; the
+     * state written by the recovery is visible once the change is seen.
+     * @return Requests handled.
+     */
+    [[nodiscard]] std::uint32_t recovery_requests_handled() const;
+
+    /**
      * @brief Status of the core: its counters and its state, for whoever
-     * observes it (the health thread, later the diagnostic shell). Reads only;
+     * observes it (the health thread, the diagnostic shell). Reads only;
      * never blocks; may be called from any thread at any time, also before
      * start() and in Fault.
      * @return Counters and state, each read whole; not a snapshot of one instant.
@@ -165,6 +188,11 @@ class Application
     std::array<Sample, kMaxWindowLength> window_;
     std::atomic<bool> acquisition_stop_requested_{
         false}; ///< Raised by process(), taken by acquire().
+    std::atomic<bool> recover_requested_{
+        false}; ///< Raised by request_recovery(), taken by acquire().
+    /// Requests handled by acquire(): a signal, not a statistic. Wraps (the waiter looks for a
+    /// change); written with release, so the state written by the recovery is visible first.
+    std::atomic<std::uint32_t> recover_handled_count_{0};
 };
 
 } // namespace ef::core

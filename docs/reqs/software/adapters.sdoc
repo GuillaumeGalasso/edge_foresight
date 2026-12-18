@@ -175,7 +175,7 @@ TITLE: Diagnostic commands
 
 [REQUIREMENT]
 UID: SW-DIAG-001
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test, Demonstration
 TITLE: Status command
 STATEMENT: >>>
@@ -189,7 +189,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-DIAG-002
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test, Demonstration
 TITLE: Counters command
 STATEMENT: >>>
@@ -203,7 +203,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-DIAG-003
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test, Demonstration
 TITLE: Recovery command
 STATEMENT: >>>
@@ -217,7 +217,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-DIAG-004
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Inspection, Test
 TITLE: Development configuration only
 STATEMENT: >>>

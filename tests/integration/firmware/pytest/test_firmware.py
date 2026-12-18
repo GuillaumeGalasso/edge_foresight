@@ -6,6 +6,10 @@ Each test runs the firmware built by its scenario (testcase.yaml) from the
 start, and checks its console output: the detection and health records
 printed by the console transport, and the log lines.
 
+The diagnostic shell shares the console: its prompt ("ef> ") may start a line
+before a record. Lines are read through clean(), and the regular expressions
+given to readlines_until() accept the prompt (P).
+
 Simulated time runs faster than real time (test.conf): a test reads lines until
 what it waits for. To check that nothing more comes, it waits for a mark in
 simulated time, the next health record, never for a delay in real time: on a
@@ -34,12 +38,25 @@ HEALTH_PERIOD_TOLERANCE_US = 100_000
 
 GOLDEN_DIR = Path(__file__).parent.parent / "golden"
 
+# Prompt of the diagnostic shell (CONFIG_SHELL_PROMPT_UART in app/prj.conf), possibly at the
+# start of a line, before a record that came while the shell waited for a command.
+# Terminal control sequences too (ESC [ ... letter), should the shell ever redraw its prompt.
+PROMPT_RE = re.compile(r"^(?:ef> |\x1b\[[0-9;]*[A-Za-z])+")
+# Start of a line, in a regular expression given to readlines_until(): after the prompts.
+P = r"^(?:ef> |\x1b\[[0-9;]*[A-Za-z])*"
+VERSION_RE = re.compile(r"Edge Foresight (?P<version>\S+) ")
+
 DETECTION_RE = re.compile(
     r"^detection end_us=(?P<end_us>\d+) decision=(?P<decision>\w+) "
     r"score_milli=(?P<score_milli>\d+) detector=(?P<detector>\w+) model=(?P<model>[\d.]+)$"
 )
 HEALTH_RE = re.compile(r"^health (?P<fields>.*)$")
 LOG_RE = re.compile(r"<(?P<level>inf|wrn|err|dbg)> (?P<text>.*)$")
+
+
+def clean(line: str) -> str:
+    """@p line without its line end and without the prompts that start it."""
+    return PROMPT_RE.sub("", line.strip())
 
 
 @dataclass
@@ -55,7 +72,7 @@ def parse_detections(lines: list[str]) -> list[Detection]:
     """Detection records among @p lines, in order."""
     found = []
     for line in lines:
-        match = DETECTION_RE.match(line.strip())
+        match = DETECTION_RE.match(clean(line))
         if match:
             found.append(
                 Detection(
@@ -73,7 +90,7 @@ def parse_health(lines: list[str]) -> list[dict[str, str]]:
     """Health records among @p lines, in order, as field name to value."""
     found = []
     for line in lines:
-        match = HEALTH_RE.match(line.strip())
+        match = HEALTH_RE.match(clean(line))
         if match:
             found.append(dict(field.split("=", 1) for field in match["fields"].split()))
     return found
@@ -92,10 +109,10 @@ def logs(lines: list[str], level: str) -> list[str]:
 def read_detections(dut: DeviceAdapter, count: int) -> tuple[list[str], list[Detection]]:
     """Reads until @p count detection records; returns all the lines read and the records."""
     lines = dut.readlines_until(
-        regex=r"^detection ", timeout=30, print_output=False
+        regex=P + "detection ", timeout=30, print_output=False
     )
     while len(parse_detections(lines)) < count:
-        lines += dut.readlines_until(regex=r"^detection ", timeout=30, print_output=False)
+        lines += dut.readlines_until(regex=P + "detection ", timeout=30, print_output=False)
     return lines, parse_detections(lines)
 
 
@@ -103,7 +120,7 @@ def read_health(dut: DeviceAdapter, count: int) -> tuple[list[str], list[dict[st
     """Reads until @p count health records; returns all the lines read and the records."""
     lines: list[str] = []
     while len(parse_health(lines)) < count:
-        lines += dut.readlines_until(regex=r"^health ", timeout=30, print_output=False)
+        lines += dut.readlines_until(regex=P + "health ", timeout=30, print_output=False)
     return lines, parse_health(lines)
 
 
@@ -114,14 +131,31 @@ def read_health_until(
     records, the one that meets it last."""
     lines: list[str] = []
     while not any(condition(record) for record in parse_health(lines)):
-        lines += dut.readlines_until(regex=r"^health ", timeout=30, print_output=False)
+        lines += dut.readlines_until(regex=P + "health ", timeout=30, print_output=False)
     return lines, parse_health(lines)
 
 
 def read_until_next_health(dut: DeviceAdapter) -> list[str]:
     """Reads until the next health record: a mark in simulated time, one health period later
     at most. Returns the lines read, the record included."""
-    return dut.readlines_until(regex=r"^health ", timeout=30, print_output=False)
+    return dut.readlines_until(regex=P + "health ", timeout=30, print_output=False)
+
+
+def command(dut: DeviceAdapter, text: str, reply: str) -> tuple[list[str], str]:
+    """Sends the shell command @p text, reads until the line that starts with @p reply (a
+    regular expression); returns the lines read and that reply, clean."""
+    dut.write(f"{text}\n".encode())
+    lines = dut.readlines_until(regex=P + reply, timeout=30, print_output=False)
+    return lines, clean(lines[-1])
+
+
+def firmware_version(lines: list[str]) -> str:
+    """Version printed at boot, among @p lines."""
+    for line in lines:
+        match = VERSION_RE.search(line)
+        if match:
+            return match["version"]
+    raise AssertionError("no boot line with the version")
 
 
 def golden_lines(name: str) -> list[str]:
@@ -130,7 +164,7 @@ def golden_lines(name: str) -> list[str]:
 
 
 def detection_lines(lines: list[str]) -> list[str]:
-    return [line.strip() for line in lines if DETECTION_RE.match(line.strip())]
+    return [clean(line) for line in lines if DETECTION_RE.match(clean(line))]
 
 
 def assert_no_warning_nor_error(lines: list[str]) -> None:
@@ -379,3 +413,77 @@ def test_ten_minutes_without_loss_nor_drift(dut: DeviceAdapter):
     ends = [d.end_us for d in parse_detections(lines)]
     assert ends == [WINDOW_END_FIRST_US + i * WINDOW_HOP_US for i in range(len(ends))]
     assert all(d.decision == "normal" for d in parse_detections(lines))
+
+
+# ---- Diagnostic commands ---------------------------------------------------------------
+
+
+def test_status_counters_and_refused_recovery_while_running(dut: DeviceAdapter):
+    """While running: `ef status` gives the version of the boot line, the state, its cause
+    and the uptime; `ef counters` gives a health record at this instant; `ef recover` is
+    refused outside Fault.
+
+    @relation(SW-DIAG-001, scope=function)
+    @relation(SW-DIAG-002, scope=function)
+    @relation(SW-DIAG-003, scope=function)
+    """
+    boot, _ = read_detections(dut, 1)
+    version = firmware_version(boot)
+
+    _, status = command(dut, "ef status", "status ")
+    match = re.fullmatch(
+        r'status version=(?P<version>\S+) state=running cause="startup succeeded" '
+        r"uptime_us=(?P<uptime_us>\d+)",
+        status,
+    )
+    assert match, f"unexpected status line: {status}"
+    assert match["version"] == version
+    assert int(match["uptime_us"]) >= WINDOW_END_FIRST_US
+
+    _, counters = command(dut, "ef counters", "health ")
+    record = parse_health([counters])[0]
+    assert record["state"] == "running"
+    assert as_int(record, "samples_acquired") > 0
+    assert as_int(record, "samples_lost") == 0
+
+    _, refused = command(dut, "ef recover", "recover ")
+    assert refused == "recover refused state=running"
+
+
+def test_absent_sensor_status_and_recovery_that_fails(dut: DeviceAdapter):
+    """Sensor absent at start-up: the shell stays available (SW-APP-003); `ef status` gives
+    Fault and its cause; `ef recover` runs the start-up again, which fails again.
+
+    @relation(SW-APP-003, scope=function)
+    @relation(SW-DIAG-001, scope=function)
+    @relation(SW-DIAG-003, scope=function)
+    """
+    dut.readlines_until(regex=r"-> Fault: sensor start failed", timeout=30, print_output=False)
+
+    _, status = command(dut, "ef status", "status ")
+    assert re.fullmatch(
+        r'status version=\S+ state=fault cause="sensor start failed" uptime_us=\d+', status
+    ), f"unexpected status line: {status}"
+
+    _, recovered = command(dut, "ef recover", "recover ")
+    assert recovered == 'recover state=fault cause="sensor start failed"'
+
+
+def test_recovery_after_the_end_of_the_recording_replays_it_again(dut: DeviceAdapter):
+    """End of the recording: Fault. `ef recover` restarts the start-up sequence; the replay
+    starts again from its first sample: detections again, then Fault again at its end.
+
+    @relation(SW-APP-005, scope=function)
+    @relation(SW-DIAG-003, scope=function)
+    """
+    dut.readlines_until(regex=r"-> Fault: sensor silent", timeout=30, print_output=False)
+
+    _, recovered = command(dut, "ef recover", "recover ")
+    assert recovered == 'recover state=running cause="startup succeeded"'
+
+    lines = dut.readlines_until(regex=r"-> Fault: sensor silent", timeout=30, print_output=False)
+    detections = parse_detections(lines)
+    # The recording again: 2 s of samples, so the same two windows (their times are those of
+    # the clock, later than the first replay).
+    assert len(detections) == 2, f"expected 2 detections after the recovery, got {detections}"
+    assert all(d.decision == "normal" for d in detections)

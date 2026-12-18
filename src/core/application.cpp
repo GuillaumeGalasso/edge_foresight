@@ -70,13 +70,26 @@ Status Application::start(ApplicationConfig config)
 /// @relation(SW-APP-007, scope=function)
 void Application::acquire()
 {
-    // Read and reset in one operation: a request cannot be lost between the two. Acquire:
-    // everything process() did before raising the request is visible here.
-    if (acquisition_stop_requested_.exchange(false, std::memory_order_acquire))
+    // Each request is read and reset in one operation: it cannot be lost between the two.
+    // Acquire: what the requesting thread wrote before its request (process() for the stop, the
+    // shell for the recovery) is visible here.
+    const bool stop_requested =
+        acquisition_stop_requested_.exchange(false, std::memory_order_acquire);
+    if (stop_requested)
     {
         (void)acquisition_.stop();
     }
-    else if (acquisition_.running())
+
+    // After the stop: a recovery starts the sensor again, so a pending stop must not undo it.
+    const bool recovery_requested = recover_requested_.exchange(false, std::memory_order_acquire);
+    if (recovery_requested)
+    {
+        (void)recover();
+        // Release, unlike the statistics: the waiter reads the state once it sees the change.
+        recover_handled_count_.fetch_add(1, std::memory_order_release);
+    }
+
+    if (!stop_requested && !recovery_requested && acquisition_.running())
     {
         // A read failure is counted by the acquisition
         (void)acquisition_.collect();
@@ -161,6 +174,17 @@ Status Application::recover()
     }
 
     return status;
+}
+
+/// @relation(SW-DIAG-003, scope=function)
+void Application::request_recovery()
+{
+    recover_requested_.store(true, std::memory_order_release);
+}
+
+std::uint32_t Application::recovery_requests_handled() const
+{
+    return recover_handled_count_.load(std::memory_order_acquire);
 }
 
 OperatingState Application::state() const

@@ -72,15 +72,15 @@ Detection goes on in Degraded: only the link to the upper layer is missing, and 
 
 ## 5. Composition root
 
-`app/src/main.cpp` builds the adapters (Zephyr clock and log, console transport, replay sensor on a recording), the application, starts it, then, if the start-up succeeded, creates three threads: acquisition (`acquire()` on a 10 ms timer), processing (`process()` on a semaphore), communication (`flush()` every 50 ms) ([concurrency note](concurrency.md)). `main` then returns: its thread ends, the objects are static and outlive it.
+`app/src/main.cpp` builds the adapters (Zephyr clock and log, console transport, replay sensor on a recording), the application and the health component, attaches them to the diagnostic commands (development configuration), starts the application, then creates the four threads, whatever the result of the start-up: acquisition (`acquire()` on a 10 ms timer), processing (`process()` on a semaphore), communication (`flush()` every 50 ms), health ([concurrency note](concurrency.md)). After a failed start-up, the acquisition and the processing do nothing until a recovery: the acquisition thread is the one that runs it. `main` then returns: its thread ends, the objects are static and outlive it.
 
 - **Storage**: the objects are in static storage, never on the stack of `main`. The application holds the ring buffer (4096 samples) and the window buffer (2048 samples), about 72 KB with 12-byte samples, far above the stack of the main thread.
 - **Period of the acquisition thread**: 10 ms. One `collect()` reads at most 8 × 32 = 256 samples; a period longer than about 250 ms at 1 kHz makes the acquisition fall behind the sensor.
 - It is the only place that knows the concrete types (Zephyr adapters, replay, core): the rest of the code knows only the ports, so the replay is replaced by the accelerometer, or the console by the robotics transport, in this file only.
 
-## 6. Health
+## 6. Health and diagnostic commands
 
-The application does not know the health component. It gives its status, `status()`: its counters and its state (`CoreStatus`), each read whole from its atomic. The composition root owns the health component (`HealthMonitor`), and the health thread calls `monitor.publish(app.status())`: the health component adds the uptime and the losses of the log and transport ports, builds the health record, and publishes it. Health is an observation of the application from outside, not a part of its processing: the diagnostic shell will read `status()` the same way.
+The application does not know the health component. It gives its status, `status()`: its counters and its state (`CoreStatus`), each read whole from its atomic. The composition root owns the health component (`HealthMonitor`), and the health thread calls `monitor.publish(app.status())`: the health component adds the uptime and the losses of the log and transport ports, builds the health record, and publishes it. Health is an observation of the application from outside, not a part of its processing: the diagnostic commands read `status()` the same way.
 
 | Field of the record | Source |
 |---|---|
@@ -95,6 +95,20 @@ The application does not know the health component. It gives its status, `status
 | State, model version, uptime | State machine, detector, clock |
 
 Every counter saturates (`core/saturating.hpp`); the sums too. The sample count used for activity detection (`samples_received`) is the only one that wraps; the record shows its saturating twin.
+
+### Diagnostic commands
+
+The Zephyr shell, in the development configuration only (`CONFIG_SHELL`, cleared by `prod.conf`; checked by `scripts/check-prod-config.sh`). The commands (`src/adapters/zephyr/diag_shell.*`) are a driving adapter: they call the core, the core does not know them. Each prints one line, machine readable like the records:
+
+| Command | Prints | Source |
+|---|---|---|
+| `ef status` | `status version=… state=… cause="…" uptime_us=…` | Version of the boot line, `state()`, `last_event()`, uptime of the health record |
+| `ef counters` | The health record at this instant | `HealthMonitor::record(app.status())`, the same line as the periodic one |
+| `ef recover` | `recover state=… cause="…"`, `recover refused state=…` outside Fault, or `recover timeout` | `request_recovery()`, then the wait below |
+
+**Recovery between threads.** The shell thread never calls `recover()`: the sensor belongs to the acquisition thread, and the state to the processing thread. The command raises a request (`request_recovery()`); the acquisition thread takes it at its next `acquire()`, after a pending stop, and runs `recover()`. In Fault the processing no longer changes the state, so the state still has one writer at a time. The command waits until the count of handled requests changes (`recovery_requests_handled()`), at most 1 s, then prints the state the recovery wrote. The count is written with release and read with acquire: once the command sees the change, it sees that state ([concurrency note](concurrency.md)).
+
+**Attachment.** The shell thread starts with the kernel, before `main`: until `diag_shell_attach()`, every command prints `not ready`. The three objects of the commands (application, health component, version) are plain pointers published by one atomic flag, raised last.
 
 ## 7. Who owns what, who calls what
 
@@ -120,8 +134,11 @@ flowchart TB
         pt["Transport"]
     end
 
-    main -- "builds, start / recover; threads: acquire / process / status" --> app
+    main -- "builds, start; threads: acquire / process / status" --> app
     main -- "builds; health thread: publish(app.status())" --> hm
+    shell["Diagnostic commands (shell)"] -- "status, request_recovery" --> app
+    shell -- "record(app.status())" --> hm
+    main -- "attaches app and health" --> shell
     app -- "owns, handle()" --> sm
     app -- "owns, collect / next_window / fault" --> acq
     app -- "calls on each window" --> feat

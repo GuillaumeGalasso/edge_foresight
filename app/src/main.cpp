@@ -5,10 +5,12 @@
 
 /**
  * @file main.cpp
- * @brief Composition root of the device firmware: builds the adapters and the
- * application and the health component, starts the application, then starts
- * the threads: acquisition and processing if the start succeeded, communication
- * and health in all cases (concurrency note).
+ * @brief Composition root of the device firmware: builds the adapters, the
+ * application and the health component, creates the four threads (acquisition,
+ * processing, communication, health) in all cases, attaches the diagnostic
+ * commands (development configuration), then starts the application. After a
+ * failed start-up, the acquisition and the processing do nothing until a
+ * recovery, which the acquisition thread runs (concurrency note).
  *
  * @relation(SW-APP-001, scope=file)
  * @relation(SW-APP-007, scope=file)
@@ -32,6 +34,10 @@
 #include "recordings/anomaly.hpp"
 #include "recordings/gap.hpp"
 #include "recordings/normal.hpp"
+
+#if defined(CONFIG_SHELL)
+#include "adapters/zephyr/diag_shell.hpp"
+#endif /* CONFIG_SHELL */
 
 using namespace ef;
 
@@ -204,25 +210,16 @@ int main(void)
     static core::Application app{replay_sensor, system_clock, system_log, system_transport};
     static core::HealthMonitor health_monitor(system_clock, system_log, system_transport);
 
-    const Status status = app.start(kAppConfig);
+    // Threads: ready at once, but none runs before main returns (priority 0, higher)
+    k_thread_create(&acquisition_thread, acquisition_stack,
+                    K_THREAD_STACK_SIZEOF(acquisition_stack), acquisition_entry, &app, nullptr,
+                    nullptr, kAcquisitionThreadPriority, 0, K_NO_WAIT);
+    k_thread_name_set(&acquisition_thread, "acquisition");
 
-    if (status == Status::Ok)
-    {
-        // Threads: ready at once, but none runs before main returns (priority 0, higher)
-        k_thread_create(&acquisition_thread, acquisition_stack,
-                        K_THREAD_STACK_SIZEOF(acquisition_stack), acquisition_entry, &app, nullptr,
-                        nullptr, kAcquisitionThreadPriority, 0, K_NO_WAIT);
-        k_thread_name_set(&acquisition_thread, "acquisition");
-
-        k_thread_create(&processing_thread, processing_stack,
-                        K_THREAD_STACK_SIZEOF(processing_stack), processing_entry, &app, nullptr,
-                        nullptr, kProcessingThreadPriority, 0, K_NO_WAIT);
-        k_thread_name_set(&processing_thread, "processing");
-    }
-    else
-    {
-        LOG_ERR("start failed: %d", static_cast<int>(status));
-    }
+    k_thread_create(&processing_thread, processing_stack, K_THREAD_STACK_SIZEOF(processing_stack),
+                    processing_entry, &app, nullptr, nullptr, kProcessingThreadPriority, 0,
+                    K_NO_WAIT);
+    k_thread_name_set(&processing_thread, "processing");
 
     k_thread_create(&communication_thread, communication_stack,
                     K_THREAD_STACK_SIZEOF(communication_stack), communication_entry,
@@ -234,6 +231,19 @@ int main(void)
                     K_THREAD_STACK_SIZEOF(health_monitoring_stack), health_monitoring_entry, &app,
                     &health_monitor, nullptr, kHealthMonitoringThreadPriority, 0, K_NO_WAIT);
     k_thread_name_set(&health_monitoring_thread, "health");
+
+#if defined(CONFIG_SHELL)
+    // Before start(): the shell thread already runs (it starts with the kernel), so the commands
+    // see the application from its initialization, and a failed start-up can be recovered.
+    adapter::zephyr::diag_shell_attach(app, health_monitor, APP_VERSION_STRING);
+#endif /* CONFIG_SHELL */
+
+    const Status status = app.start(kAppConfig);
+
+    if (status != Status::Ok)
+    {
+        LOG_ERR("start failed: %d", static_cast<int>(status));
+    }
 
     // The main thread ends here; the objects are static and outlive it
     return 0;

@@ -44,9 +44,10 @@ namespace ef::core
  *   overflow episodes, detector = detection errors; transport and log report
  *   no error of their own (their losses are the dropped counts above), so 0.
  *
- * Every sum saturates (saturating_add()). Stateless between calls; called by
- * one thread at a time (the health thread). Not copyable; the ports must
- * outlive it.
+ * Every sum saturates (saturating_add()). Stateless between calls. record()
+ * may be called from any thread (the health thread, the diagnostic shell): it
+ * only reads the clock and the dropped counts of the ports; publish() is called
+ * by the health thread. Not copyable; the ports must outlive it.
  */
 class HealthMonitor final
 {
@@ -62,7 +63,15 @@ class HealthMonitor final
     HealthMonitor& operator=(const HealthMonitor&) = delete;
 
     /**
-     * @brief Builds the health record from @p status and the ports, then publishes it.
+     * @brief Builds the health record from @p status and the ports, without
+     * publishing it (the diagnostic shell prints it on demand).
+     * @param status Counters and state of the core, read by the caller.
+     * @return The health record, as publish() would send it at this instant.
+     */
+    [[nodiscard]] Health record(const CoreStatus& status) const;
+
+    /**
+     * @brief Builds the health record (record()), then publishes it.
      * @param status Counters and state of the core, read by the caller.
      */
     void publish(const CoreStatus& status);

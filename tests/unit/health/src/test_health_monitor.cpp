@@ -168,3 +168,45 @@ ZTEST(health_monitor, test_sums_saturate_instead_of_wrapping)
     zassert_equal(record.errors.sensor, kCounterMax);
     zassert_equal(record.errors.acquisition, kCounterMax);
 }
+
+// ---- Record on demand, for the diagnostic shell ----
+
+/// @relation(SW-DIAG-002, scope=function)
+ZTEST(health_monitor, test_record_publishes_nothing)
+{
+    Rig rig;
+
+    (void)rig.monitor.record(kStatus);
+
+    zassert_equal(rig.transport.health_count(), 0U);
+}
+
+/// @relation(SW-DIAG-002, scope=function)
+ZTEST(health_monitor, test_record_is_the_published_record)
+{
+    Rig rig;
+    zassert_equal(rig.clock.advance(std::chrono::seconds{7}), Status::Ok);
+    rig.log.set_dropped_count(12);
+    rig.transport.set_dropped_count(13);
+
+    const Health record = rig.monitor.record(kStatus);
+    const Health& published = publish(rig, kStatus);
+
+    zassert_equal(record.uptime_us, published.uptime_us);
+    zassert_equal(record.uptime_us, 7'000'000U);
+    zassert_equal(record.activity.samples_acquired, published.activity.samples_acquired);
+    zassert_equal(record.activity.samples_lost, published.activity.samples_lost);
+    zassert_equal(record.activity.windows_processed, published.activity.windows_processed);
+    zassert_equal(record.activity.detections_published, published.activity.detections_published);
+    zassert_equal(record.activity.log_messages_dropped, 12U);
+    zassert_equal(record.activity.publications_dropped, 13U);
+    zassert_equal(record.errors.sensor, published.errors.sensor);
+    zassert_equal(record.errors.acquisition, published.errors.acquisition);
+    zassert_equal(record.errors.detector, published.errors.detector);
+    zassert_equal(record.errors.transport, published.errors.transport);
+    zassert_equal(record.errors.log, published.errors.log);
+    zassert_equal(record.model_version.major, published.model_version.major);
+    zassert_equal(record.model_version.minor, published.model_version.minor);
+    zassert_equal(record.model_version.patch, published.model_version.patch);
+    zassert_equal(record.state, OperatingState::Degraded);
+}

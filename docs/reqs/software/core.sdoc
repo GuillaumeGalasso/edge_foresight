@@ -91,14 +91,14 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-APP-003
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Sensor failure at start-up
 STATEMENT: >>>
 If the sensor port fails to start, the application shall enter the Fault state, record the cause, and keep the diagnostic interface available.
 <<<
 COMMENT: >>>
-Partly implemented: Fault state and cause. The diagnostic interface comes with the shell; the status stays Planned until then.
+The diagnostic interface is the shell of the development configuration (SW-DIAG-001 to SW-DIAG-004); it answers in Fault, and its recovery command starts the sequence again.
 <<<
 RELATIONS:
 - TYPE: Parent

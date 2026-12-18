@@ -25,3 +25,12 @@ add_dependencies(ef_adapters_zephyr zephyr_generated_headers)
 
 # Expose src/ so that adapters are included as "adapters/zephyr/<name>.hpp".
 target_include_directories(ef_adapters_zephyr PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+
+# Diagnostic commands of the shell: a driving adapter, which calls the core (status,
+# recovery request). Development configuration only: built when the shell is
+# (CONFIG_SHELL, cleared by prod.conf).
+if(CONFIG_SHELL)
+  add_library(ef_diag_shell STATIC diag_shell.cpp)
+  target_link_libraries(ef_diag_shell PUBLIC ef_core ef_adapters_zephyr PRIVATE zephyr_interface)
+  add_dependencies(ef_diag_shell zephyr_generated_headers)
+endif()

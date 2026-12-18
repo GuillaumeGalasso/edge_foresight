@@ -26,7 +26,8 @@ namespace ef
 /**
  * @brief Destination of the detection and health records.
  *
- * Safe to call from any thread: the only port shared between threads.
+ * Safe to call from any thread: called by the processing thread, the health
+ * thread and the communication thread.
  * Link errors are handled inside the adapter, which counts them and logs
  * the start of a saturation rather than every dropped record. Not copyable.
  */

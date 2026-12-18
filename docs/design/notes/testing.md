@@ -30,20 +30,21 @@ Each unit test suite is a small Zephyr test application (ztest), run by Twister,
 - **Health records**: the first one comes at start-up (uptime 0), then one per period (`CONFIG_EF_HEALTH_PERIOD_S`, pinned to 10 s in `test.conf`). A period may last a tick longer (`k_msleep()` waits at least its delay): long tests are anchored on the uptime, never on a count of records.
 - **Quick and slow**: the endurance scenario is tagged `slow`. `scripts/test.sh --tag integration` runs every scenario; `scripts/test.sh -- --exclude-tag slow` leaves it out: pull requests run the quick scenarios, the night runs everything (CI note).
 - **Console**: the records go to the console straight from `printk` (`CONFIG_LOG_PRINTK=n`), never through the deferred log, which would delay them by up to a second and could overwrite them.
+- **Shell**: the tests send the diagnostic commands on the standard input of the firmware (`CONFIG_UART_NATIVE_PTY_0_ON_STDINOUT=y`) and read the reply line. The prompt (`ef> `) may start a line before a record: every line goes through `clean()`, and every pattern given to `readlines_until()` accepts it. The shell has no log backend of its own and no terminal codes (`app/prj.conf`): each log line comes once, and no prompt is redrawn around it.
 
 | Scenario | Replay options | Checks |
 |---|---|---|
-| normal | Normal recording, looping | Start-up; 20 detections, all normal, one per window step with none missing, equal to the reference records; 3 health records, period kept, counters consistent with the sensor rate, no loss, no error |
+| normal | Normal recording, looping | Start-up; 20 detections, all normal, one per window step with none missing, equal to the reference records; 3 health records, period kept, counters consistent with the sensor rate, no loss, no error; `ef status` (version of the boot line, state, cause, uptime), `ef counters`, `ef recover` refused |
 | endurance (`slow`) | Normal recording, looping | Ten minutes of operation: no sample lost, no record dropped, no error, counters those of a 1 kHz sensor, every detection printed in order |
 | anomaly | Anomaly recording | Every window flagged as anomaly, score about 1.79, equal to the reference records |
 | gap | Recording with 10 samples missing | The first window ends 10 sample periods later; the next ones keep the step |
-| end_of_recording | Normal recording, stopping at its end | Two detections, silence warning, Fault with its cause, nothing after; the health record shows Fault and one sensor error |
-| sensor_absent | Sensor that does not start | Fault at start-up with its cause, no detection; the health record reports the fault |
+| end_of_recording | Normal recording, stopping at its end | Two detections, silence warning, Fault with its cause, nothing after; the health record shows Fault and one sensor error; `ef recover` replays the recording again: two detections, then Fault again |
+| sensor_absent | Sensor that does not start | Fault at start-up with its cause, no detection; the health record reports the fault; `ef status` gives Fault and its cause, `ef recover` fails again |
 | sensor_stops_responding | Reads fail after 1500 samples | One detection, read error, silence, Fault |
 
 The link to the upper layer cannot be lost with the console transport (always connected): Running to Degraded is covered by the unit tests only, until the robotics transport. A full ring buffer cannot happen either while the replay keeps its pace: it needs an injected slowdown of the processing, in the development configuration, later.
 
-**Next**: the same pytest functions on the board through its serial console (timeouts set per platform: on the board, time is real, and the endurance scenario lasts its full ten minutes), and the recovery command through the diagnostic shell.
+**Next**: the same pytest functions on the board through its serial console (timeouts set per platform: on the board, time is real, and the endurance scenario lasts its full ten minutes), and the diagnostic commands over the serial console of the board.
 
 ## Contract tests
 
