@@ -87,7 +87,8 @@ class StateMachine
     [[nodiscard]] std::uint32_t state_changes() const;
 
   private:
-    // Written by handle() only (one thread), readable from any thread: atomic, relaxed.
+    // Written by handle() only, from one thread at a time (the processing thread, or the
+    // acquisition thread during a recovery in Fault), readable from any thread: atomic, relaxed.
     std::atomic<ef::OperatingState> state_{ef::OperatingState::Initializing};
     std::atomic<ef::core::StateEvent> last_event_{ef::core::StateEvent::PowerOn};
     std::atomic<std::uint32_t> state_changes_count_{0};

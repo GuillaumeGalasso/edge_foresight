@@ -55,6 +55,12 @@ Each side touches only its own objects; they meet at three points, all atomic, n
 
 **Recovery request, from the shell.** The shell thread raises a request (`request_recovery()`); the acquisition thread takes it at its next `acquire()`, after a pending stop, and runs `recover()`: it starts the sensor, which it owns, and changes the state. In Fault the processing no longer changes the state, so the state keeps one writer at a time. The acquisition thread then counts the request as handled; the shell waits for that count to change (`recovery_requests_handled()`), then reads the state the recovery wrote.
 
+| Point | Written by | Read by | Mechanism |
+|---|---|---|---|
+| Recovery request | Shell (`request_recovery()`) | Acquisition (`acquire()`) | Atomic flag: store with release, exchange with acquire, after the stop request |
+| Handled requests | Acquisition (`acquire()`) | Shell | Atomic count, incremented with release after `recover()`, read with acquire: once the shell sees the change, it sees the state. A signal, not a statistic: it wraps (the shell looks for a change), where the statistics saturate and stay relaxed |
+| Objects of the commands | Main thread (`diag_shell_attach()`) | Shell | Plain pointers, published by an atomic flag: pointers first, flag with release; each command reads the flag with acquire. The shell thread starts with the kernel, before `main`: creating it gives no ordering with what `main` writes later |
+
 ## Ring buffer
 
 ```mermaid

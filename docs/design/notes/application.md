@@ -106,7 +106,9 @@ The Zephyr shell, in the development configuration only (`CONFIG_SHELL`, cleared
 | `ef counters` | The health record at this instant | `HealthMonitor::record(app.status())`, the same line as the periodic one |
 | `ef recover` | `recover state=… cause="…"`, `recover refused state=…` outside Fault, or `recover timeout` | `request_recovery()`, then the wait below |
 
-**Recovery between threads.** The shell thread never calls `recover()`: the sensor belongs to the acquisition thread, and the state to the processing thread. The command raises a request (`request_recovery()`); the acquisition thread takes it at its next `acquire()`, after a pending stop, and runs `recover()`. In Fault the processing no longer changes the state, so the state still has one writer at a time. The command waits until the count of handled requests changes (`recovery_requests_handled()`), at most 1 s, then prints the state the recovery wrote.
+**Recovery between threads.** The shell thread never calls `recover()`: the sensor belongs to the acquisition thread, and the state to the processing thread. The command raises a request (`request_recovery()`); the acquisition thread takes it at its next `acquire()`, after a pending stop, and runs `recover()`. In Fault the processing no longer changes the state, so the state still has one writer at a time. The command waits until the count of handled requests changes (`recovery_requests_handled()`), at most 1 s, then prints the state the recovery wrote. The count is written with release and read with acquire: once the command sees the change, it sees that state ([concurrency note](concurrency.md)).
+
+**Attachment.** The shell thread starts with the kernel, before `main`: until `diag_shell_attach()`, every command prints `not ready`. The three objects of the commands (application, health component, version) are plain pointers published by one atomic flag, raised last.
 
 ## 7. Who owns what, who calls what
 

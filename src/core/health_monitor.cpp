@@ -20,11 +20,9 @@ HealthMonitor::HealthMonitor(const Clock& clock, const Log& log, Transport& tran
 {
 }
 
-// TODO: ton code (ticket 14, step 2). This body only makes the tests build.
 /// @relation(SW-DIAG-002, scope=function)
 Health HealthMonitor::record(const CoreStatus& status) const
 {
-    (void)status;
     return Health{
         .uptime_us = static_cast<std::uint64_t>(clock_.now_us().count()),
         .activity =

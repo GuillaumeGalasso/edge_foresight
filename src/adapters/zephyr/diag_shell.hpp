@@ -29,8 +29,9 @@ namespace ef::adapter::zephyr
  *
  * The shell thread starts with the kernel, before main(): until this call,
  * every command prints `not ready`. Called by the composition root, before the
- * threads of the application start (a later call replaces the objects: tests).
- * The objects must outlive the shell (static storage).
+ * application starts. The objects are published to the shell thread at once:
+ * a command sees all three or none. A later call replaces them, only while no
+ * command runs (tests). The objects must outlive the shell (static storage).
  *
  * Commands, on the shell thread (lowest priority), one line each, machine
  * readable like the records of the console:

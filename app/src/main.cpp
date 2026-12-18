@@ -5,10 +5,12 @@
 
 /**
  * @file main.cpp
- * @brief Composition root of the device firmware: builds the adapters and the
- * application and the health component, starts the application, then starts
- * the threads: acquisition and processing if the start succeeded, communication
- * and health in all cases (concurrency note).
+ * @brief Composition root of the device firmware: builds the adapters, the
+ * application and the health component, creates the four threads (acquisition,
+ * processing, communication, health) in all cases, attaches the diagnostic
+ * commands (development configuration), then starts the application. After a
+ * failed start-up, the acquisition and the processing do nothing until a
+ * recovery, which the acquisition thread runs (concurrency note).
  *
  * @relation(SW-APP-001, scope=file)
  * @relation(SW-APP-007, scope=file)
@@ -231,8 +233,11 @@ int main(void)
     k_thread_name_set(&health_monitoring_thread, "health");
 
 #if defined(CONFIG_SHELL)
+    // Before start(): the shell thread already runs (it starts with the kernel), so the commands
+    // see the application from its initialization, and a failed start-up can be recovered.
     adapter::zephyr::diag_shell_attach(app, health_monitor, APP_VERSION_STRING);
 #endif /* CONFIG_SHELL */
+
     const Status status = app.start(kAppConfig);
 
     if (status != Status::Ok)

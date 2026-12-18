@@ -57,10 +57,13 @@ struct ApplicationConfig
  * single consumer), in the state of the sensor (atomic), and in a stop request
  * (atomic, from process() to acquire()). Any other thread (health, shell) may
  * call status() or the accessors: they only read counters and the state, each
- * written by one thread and readable from any (atomic). The application does
- * not know the health component: the composition root gives it status(). The log, the clock and the
- * transport are ready before construction (composition root); the transport may be called from
- * several threads. Not copyable; the ports must outlive it.
+ * written by one thread at a time and readable from any (atomic). The shell
+ * may also ask for a recovery (request_recovery()): the acquisition thread runs
+ * it, and publishes that it did (recovery_requests_handled()). The application
+ * does not know the health component nor the shell: the composition root gives
+ * them status(). The log, the clock and the transport are ready before
+ * construction (composition root); the transport may be called from several
+ * threads. Not copyable; the ports must outlive it.
  */
 class Application
 {
@@ -185,7 +188,10 @@ class Application
     std::array<Sample, kMaxWindowLength> window_;
     std::atomic<bool> acquisition_stop_requested_{
         false}; ///< Raised by process(), taken by acquire().
-    std::atomic<bool> recover_requested_{false};
+    std::atomic<bool> recover_requested_{
+        false}; ///< Raised by request_recovery(), taken by acquire().
+    /// Requests handled by acquire(): a signal, not a statistic. Wraps (the waiter looks for a
+    /// change); written with release, so the state written by the recovery is visible first.
     std::atomic<std::uint32_t> recover_handled_count_{0};
 };
 

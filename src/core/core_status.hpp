@@ -8,7 +8,7 @@
  * @brief Status of the core: its counters and its state, read at one call.
  *
  * Built by the application (Application::status()), read by whoever observes
- * it: the health component, later the diagnostic shell. A plain value, copied:
+ * it: the health component, the diagnostic shell. A plain value, copied:
  * it knows nothing of threads.
  *
  * @relation(SW-HLTH-001, scope=file)

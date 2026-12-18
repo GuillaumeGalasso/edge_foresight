@@ -9,27 +9,37 @@
  */
 
 #include "adapters/zephyr/diag_shell.hpp"
-#include "adapters/zephyr/console_format.hpp"
 
+#include <array>
+#include <atomic>
+#include <cerrno>
 #include <cstddef>
+#include <cstdint>
 
+#include <zephyr/kernel.h>
 #include <zephyr/shell/shell.h>
+
+#include "adapters/zephyr/console_format.hpp"
+#include "core/state_machine.hpp"
+#include "ports/health.hpp"
+#include "ports/operating_state.hpp"
 
 namespace
 {
 
+// What diag_shell_attach() gives the commands. Written by the main thread while the shell thread
+// already runs, so published by a flag: the three pointers first, then the flag with release; a
+// command reads the flag with acquire, and once it sees it raised, it sees the three pointers,
+// which no longer change (a new attachment only while no command runs: tests).
 ef::core::Application* g_app_ptr = nullptr;
 const ef::core::HealthMonitor* g_health_ptr = nullptr;
 const char* g_version_string = nullptr;
-std::atomic<bool> shell_attatched = false;
+std::atomic<bool> g_shell_attached{false};
 
 } // namespace
 
 namespace ef::adapter::zephyr
 {
-
-// TODO: ton code (ticket 14, step 3). The commands are registered (end of the file) so that the
-// tests build and find them; their bodies, and diag_shell_attach(), are yours.
 
 void diag_shell_attach(core::Application& app, const core::HealthMonitor& monitor,
                        const char* version)
@@ -38,7 +48,7 @@ void diag_shell_attach(core::Application& app, const core::HealthMonitor& monito
     g_health_ptr = &monitor;
     g_version_string = version;
 
-    shell_attatched.store(true, std::memory_order_release);
+    g_shell_attached.store(true, std::memory_order_release);
 }
 
 namespace
@@ -50,9 +60,8 @@ int cmd_status(const struct shell* sh, std::size_t argc, char** argv)
     (void)argc;
     (void)argv;
 
-    if (shell_attatched.load(std::memory_order_acquire))
+    if (g_shell_attached.load(std::memory_order_acquire))
     {
-
         const Health health = g_health_ptr->record(g_app_ptr->status());
 
         shell_print(sh, "status version=%s state=%s cause=\"%s\" uptime_us=%llu", g_version_string,
@@ -73,11 +82,10 @@ int cmd_counters(const struct shell* sh, std::size_t argc, char** argv)
     (void)argc;
     (void)argv;
 
-    std::int8_t status = 0;
+    int status = 0;
 
-    if (shell_attatched.load(std::memory_order_acquire))
+    if (g_shell_attached.load(std::memory_order_acquire))
     {
-
         std::array<char, kLineBufferSize> line{};
 
         const Health health = g_health_ptr->record(g_app_ptr->status());
@@ -107,19 +115,17 @@ int cmd_recover(const struct shell* sh, std::size_t argc, char** argv)
     (void)argc;
     (void)argv;
 
-    if (shell_attatched.load(std::memory_order_acquire))
+    if (g_shell_attached.load(std::memory_order_acquire))
     {
         if (g_app_ptr->state() == OperatingState::Fault)
         {
-            // get current recovery requests handled before recovery request
-            std::uint32_t nb_reqs = g_app_ptr->recovery_requests_handled();
-
-            // get current uptime
-            std::int64_t start_time_ms = k_uptime_get();
-            // request recovery
+            // The count before the request: the request is handled once the count changes.
+            const std::uint32_t nb_reqs = g_app_ptr->recovery_requests_handled();
+            const std::int64_t start_time_ms = k_uptime_get();
             g_app_ptr->request_recovery();
 
-            // active wait until efective or timeout
+            // The acquisition thread handles the request at its next acquire() (every 10 ms):
+            // sleep and look again, until the count changes or the time-out ends.
             while (((start_time_ms + kRecoverTimeoutMs) > k_uptime_get()) &&
                    (g_app_ptr->recovery_requests_handled() == nb_reqs))
             {
