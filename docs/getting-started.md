@@ -55,7 +55,7 @@ scripts/container.sh build/app/dev/native_sim_native_64/zephyr/zephyr.exe
 **Expected:** the build ends with a memory usage table and the SHA-256 of the binary, then the application prints its banner, for example:
 
 ```
-EdgeForesight 0.1.0-pre (a5a1c45e6536) dev on native_sim/native/64
+Edge Foresight 0.1.0 (a5a1c45e6536) dev on native_sim/native/64.
 ```
 
 Stop with `Ctrl+C`.
@@ -85,7 +85,7 @@ screen /dev/cu.usbmodemXXXX 115200
 
 ```
 *** Booting Zephyr OS build 41d10b597304 ***
-EdgeForesight 0.1.0-pre (a5a1c45e6536) dev on frdm_mcxn947/mcxn947/cpu0
+Edge Foresight 0.1.0 (a5a1c45e6536) dev on frdm_mcxn947/mcxn947/cpu0.
 [00:00:00.010,000] <inf> ef: app: Initializing -> Running: startup succeeded
 ```
 
