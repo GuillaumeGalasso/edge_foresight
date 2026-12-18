@@ -15,7 +15,9 @@ Usage: scripts/flash.sh <board> [app_dir] [--config dev|prod]
   app_dir     relative to the workspace, default edge_foresight/app
   --config    dev (default) or prod
 
-Builds first with scripts/build.sh. Requires NXP LinkServer on the host.
+Flashes the binary already built by scripts/build.sh (it builds nothing): build first.
+Requires NXP LinkServer on the host. LinkServer leaves the processor halted: open the
+console, then press RESET.
 
 Examples:
   scripts/flash.sh frdm_mcxn947/mcxn947/cpu0

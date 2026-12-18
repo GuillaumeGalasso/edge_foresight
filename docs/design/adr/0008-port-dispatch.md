@@ -12,9 +12,9 @@ ADR-0007 states that ports are abstract interfaces, without comparing this choic
 
 The roadmap needs, in the same binary:
 
-- **two implementations of one port**: the CPU and NPU inference engines run on the same window to compare latency and check target consistency (M2, SYS-ML-006); the replay and hardware sensors in the development build, selected at start-up, for board tests on reference recordings and on real capture (M2);
-- **an implementation that groups others** (composite): console and robotics middleware transports together in the development build, so board tests keep reading the serial console (M3);
-- **an implementation that wraps another** (decorator): latency and energy measurement around any inference engine, without measurement code in the engines or in the core (M2).
+- **two implementations of one port**: the CPU and NPU inference engines run on the same window to compare latency and check target consistency (SYS-ML-006); the replay and hardware sensors in the development build, selected at start-up, for board tests on reference recordings and on real capture;
+- **an implementation that groups others** (composite): console and robotics middleware transports together in the development build, so board tests keep reading the serial console;
+- **an implementation that wraps another** (decorator): latency and energy measurement around any inference engine, without measurement code in the engines or in the core.
 
 Changing board changes the devicetree and Kconfig, so one binary per board and per configuration is imposed by the RTOS in any case. Accelerometers are fitted one at a time (ADR-0006).
 
@@ -40,7 +40,7 @@ Rules that follow:
 
 ## Limits
 
-- **Dispatch cost**: one indirect call per batch, not inlined. It is assumed negligible against the processing of a window; this is measured on the board with the latency measurements of M2.
+- **Dispatch cost**: one indirect call per batch, not inlined. It is assumed negligible against the processing of a window; this is measured on the board with the latency measurements.
 - **Substitutability is shown by tests, not proved**: contract tests cover the specified behaviour of each port, not every possible use.
 - **Certification**: dynamic dispatch requires the DO-332 analyses (local type consistency, dispatch coverage). This project is not certified; the contract tests are the part of that evidence it produces.
 - **No selection of implementations outside the composition root**: the core never creates or chooses an implementation.
@@ -52,7 +52,7 @@ Rules that follow:
 - A port signature is changed once in its header; `override` makes the compiler flag every implementation not yet updated.
 - Verification of the decision:
   - substitutability: one contract test suite per port, run on every implementation, as described in the [testing note](../notes/testing.md#contract-tests); the sensor suite starts with the fake sensor and is run again on the replay sensor;
-  - dispatch cost: measured on the board with the latency measurements of M2, against the processing time of one window.
+  - dispatch cost: measured on the board with the latency measurements, against the processing time of one window.
 
 ## When to revisit
 

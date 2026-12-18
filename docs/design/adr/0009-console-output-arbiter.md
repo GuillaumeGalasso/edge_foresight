@@ -5,7 +5,7 @@
 | **Status** | Accepted |
 | **Date** | 2026-12-18 |
 | **Refines** | [ADR-0001](0001-rtos.md) (logging and shell of the RTOS) |
-| **Supersedes** | The rule "records go to the console straight from `printk`" (testing note, `app/prj.conf`, M1) |
+| **Supersedes** | The rule "records go to the console straight from `printk`" (testing note, `app/prj.conf`) |
 
 ## Context
 
@@ -61,10 +61,10 @@ Constraints:
 - No product code changed; `app/prj.conf`, `app/Kconfig` and the board configuration change.
 - The integration tests check that no line is cut and nothing is dropped, under shell commands (`test_shell_replies_and_records_stay_whole_lines`) and over ten minutes (endurance).
 - `scripts/board_probe.py` counts the cut lines of a board run.
-- The rule "records never go through the deferred log" of M1 is replaced by: "the writers of records never wait; only the output is deferred".
+- The rule "records never go through the deferred log" of the first implementation is replaced by: "the writers of records never wait; only the output is deferred".
 
 ## When to revisit
 
-- A requirement bounds the latency of a record on the console: measure it on the board (M2 tracing), or give the records their own channel.
+- A requirement bounds the latency of a record on the console: measure it on the board (tracing), or give the records their own channel.
 - A record must never be lost: a transport of its own (option C, or a second channel, option B).
-- The robotics transport (M3) carries the records: the console keeps the logs and the development records only.
+- The robotics transport carries the records: the console keeps the logs and the development records only.

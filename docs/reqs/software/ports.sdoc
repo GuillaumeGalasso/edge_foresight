@@ -62,7 +62,7 @@ TITLE: Common rules
 
 [REQUIREMENT]
 UID: SW-PORT-001
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Status codes
 STATEMENT: >>>
@@ -77,7 +77,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-PORT-002
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Memory ownership
 STATEMENT: >>>
@@ -89,7 +89,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-PORT-003
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test, Inspection
 TITLE: Core isolation
 STATEMENT: >>>
@@ -106,7 +106,7 @@ TITLE: Sensor port
 
 [REQUIREMENT]
 UID: SW-SNS-001
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Start
 STATEMENT: >>>
@@ -120,7 +120,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-SNS-002
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Read
 STATEMENT: >>>
@@ -134,7 +134,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-SNS-003
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Stop
 STATEMENT: >>>
@@ -151,7 +151,7 @@ TITLE: Clock port
 
 [REQUIREMENT]
 UID: SW-CLK-001
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Monotonic time
 STATEMENT: >>>
@@ -168,7 +168,7 @@ TITLE: Log port
 
 [REQUIREMENT]
 UID: SW-LOG-001
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Logging
 STATEMENT: >>>

@@ -81,6 +81,39 @@ config EF_REPLAY_RESPOND_SAMPLES
 
 endmenu
 
+# Settings of the diagnostic shell (development only, SW-DIAG-001 to 004). Defaults here
+# rather than lines of prj.conf: with CONFIG_SHELL=n (production) they do not exist, and a
+# line of prj.conf would assign a symbol that does not exist (a Kconfig warning per line).
+if SHELL
+
+# Lowest priority of the firmware: below the health thread (9), see the concurrency note.
+configdefault SHELL_THREAD_PRIORITY_OVERRIDE
+	default y
+configdefault SHELL_THREAD_PRIORITY
+	default 10
+
+# Plain lines, like the records: no color nor cursor codes in the console.
+configdefault SHELL_VT100_COLORS
+	default n
+configdefault SHELL_VT100_COMMANDS
+	default n
+
+# The shell is the output of the log in development (ADR-0009): it prints the records and the
+# log lines between its own replies, never in the middle of one.
+configdefault SHELL_LOG_BACKEND
+	default y
+
+# The shell copies each log message into a queue of its own before printing it: by default 512
+# bytes, too small for a health record behind a few detections, which it then drops (its own
+# count, not log_messages_dropped). Same room as the log buffer (prj.conf).
+configdefault SHELL_BACKEND_SERIAL_LOG_MESSAGE_QUEUE_SIZE
+	default 4096
+
+configdefault SHELL_PROMPT_UART
+	default "ef> "
+
+endif # SHELL
+
 # One output for the log (ADR-0009): when the shell prints the log, the simulation backend
 # (stdout) would print every log line and record a second time. On the board, Zephyr already
 # turns its UART backend off with the serial shell.

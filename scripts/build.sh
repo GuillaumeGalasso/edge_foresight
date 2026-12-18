@@ -60,11 +60,34 @@ cmake_args+=("$@")
 
 build_dir="$(ef_build_dir "${app_dir}" "${config}" "${board}")"
 
+# Configuration inputs of the application (conf files, Kconfig, overlays, the boards folder
+# included). CMake keeps the list of conf files of the first build and trusts the dates of
+# the files: a new board conf file, or a file changed with an older date (extracted from an
+# archive), would be ignored and the previous binary kept. When these inputs change, build
+# again from scratch.
+config_inputs_hash() {
+  local f
+  (
+    cd "${EF_WS_DIR}/${app_dir}"
+    for f in $(find . -maxdepth 2 -type f \( -name '*.conf' -o -name 'Kconfig*' -o -name '*.overlay' \) | LC_ALL=C sort); do
+      shasum -a 256 "${f}"
+    done
+  ) | shasum -a 256 | cut -c1-64
+}
+stamp_file="${EF_WS_DIR}/${build_dir}/ef-config-inputs.sha256"
+inputs="$(config_inputs_hash)"
+pristine="auto"
+if [[ -f "${stamp_file}" && "$(cat "${stamp_file}")" != "${inputs}" ]]; then
+  echo "==> Configuration inputs changed since the last build: building from scratch"
+  pristine="always"
+fi
+
 echo "==> Building $(basename "${app_dir}") for ${board} (${config}) in ${build_dir}"
 # ${arr[@]+"${arr[@]}"} keeps an empty array safe with `set -u` on bash 3.2 (macOS).
 "${EF_REPO_DIR}/scripts/container.sh" \
-  west build -p auto -b "${board}" -d "${build_dir}" "${app_dir}" \
+  west build -p "${pristine}" -b "${board}" -d "${build_dir}" "${app_dir}" \
   -- ${cmake_args[@]+"${cmake_args[@]}"}
+echo "${inputs}" > "${stamp_file}"
 
 out="${EF_WS_DIR}/${build_dir}/zephyr"
 for f in zephyr.bin zephyr.exe; do
