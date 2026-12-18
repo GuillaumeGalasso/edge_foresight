@@ -25,8 +25,7 @@ Application::Application(Sensor& sensor, const Clock& clock, Log& log, Transport
 {
 }
 
-/// @relation(SW-APP-001, scope=function)
-/// @relation(SW-APP-003, scope=function)
+/// @relation(SW-APP-001, SW-APP-003, scope=function)
 Status Application::start(ApplicationConfig config)
 {
     Status status = Status::InvalidArgument;
@@ -96,9 +95,7 @@ void Application::acquire()
     }
 }
 
-/// @relation(SW-APP-002, scope=function)
-/// @relation(SW-APP-004, scope=function)
-/// @relation(SW-APP-007, scope=function)
+/// @relation(SW-APP-002, SW-APP-004, SW-APP-007, scope=function)
 void Application::process()
 {
     if ((state_machine_.state() == OperatingState::Running) ||

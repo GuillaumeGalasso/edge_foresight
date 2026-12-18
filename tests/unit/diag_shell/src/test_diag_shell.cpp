@@ -174,8 +174,7 @@ ZTEST(diag_shell_commands, test_status_gives_version_state_cause_and_uptime)
                       "uptime_us=5000000");
 }
 
-/// @relation(SW-DIAG-001, scope=function)
-/// @relation(SW-APP-003, scope=function)
+/// @relation(SW-DIAG-001, SW-APP-003, scope=function)
 ZTEST(diag_shell_commands, test_status_in_fault_gives_the_cause)
 {
     static Rig rig;

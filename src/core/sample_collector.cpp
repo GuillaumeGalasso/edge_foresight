@@ -63,9 +63,7 @@ Status SampleCollector::stop()
     }
     return status;
 }
-/// @relation(SW-ACQ-001, scope=function)
-/// @relation(SW-ACQ-002, scope=function)
-/// @relation(SW-ACQ-003, scope=function)
+/// @relation(SW-ACQ-001, SW-ACQ-002, SW-ACQ-003, scope=function)
 Status SampleCollector::collect()
 {
     Status status = Status::InvalidArgument;

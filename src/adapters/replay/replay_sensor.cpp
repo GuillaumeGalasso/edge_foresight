@@ -37,8 +37,7 @@ ReplaySensor::ReplaySensor(const Clock& clock, Recording recording, ReplayConfig
 {
 }
 
-/// @relation(SW-RPL-003, scope=function)
-/// @relation(SW-RPL-004, scope=function)
+/// @relation(SW-RPL-003, SW-RPL-004, scope=function)
 Status ReplaySensor::start(SensorConfig config)
 {
     Status status = Status::IntegrityFailure;
@@ -82,9 +81,7 @@ Status ReplaySensor::start(SensorConfig config)
     return status;
 }
 
-/// @relation(SW-RPL-001, scope=function)
-/// @relation(SW-RPL-002, scope=function)
-/// @relation(SW-RPL-003, scope=function)
+/// @relation(SW-RPL-001, SW-RPL-002, SW-RPL-003, scope=function)
 Status ReplaySensor::read(std::span<Sample> samples, std::size_t& count)
 {
     Status status = Status::IntegrityFailure;

@@ -51,8 +51,7 @@ void Windower::stop()
     }
 }
 
-/// @relation(SW-ACQ-004, scope=function)
-/// @relation(SW-ACQ-007, scope=function)
+/// @relation(SW-ACQ-004, SW-ACQ-007, scope=function)
 Status Windower::next_window(std::span<Sample> window, WindowInfo& info, bool& ready)
 {
     Status status = Status::IntegrityFailure;

@@ -7,7 +7,8 @@
 #
 # Security (ADR-0003, SYS-CON-018):
 #  - jobs run only in this repository, never for a pull request from a fork;
-#  - read-only token, no secret; only the attest job may sign, and only on main;
+#  - read-only token, no secret; only the attest job may sign and only the pages job may
+#    publish, both on main only;
 #  - third-party actions pinned by commit SHA; no pull_request_target.
 name: CI
 
@@ -63,6 +64,19 @@ jobs:
       - name: Test summary
         if: ${{ !cancelled() && hashFiles('build/twister/twister.json') != '' }}
         run: python3 -I edge_foresight/scripts/twister_summary.py build/twister/twister.json >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Traceability report
+        # Requirements linked to the code and the tests, with the coverage and test badges; fails
+        # when a requirement marker is skipped (SYS-CON-014).
+        run: |
+          edge_foresight/scripts/trace.sh build/twister/twister.json
+          cat build/trace/summary.md >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: build/trace/site
 
       - name: Test reports
         if: ${{ !cancelled() }}
@@ -127,6 +141,29 @@ jobs:
           path: build/dist/
           if-no-files-found: error
           retention-days: 30
+
+  pages:
+    name: Publish the traceability report
+    needs: [test]
+    # Only main, once its tests passed: the report and the badges describe main.
+    if: >-
+      github.repository == 'GuillaumeGalasso/edge_foresight' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   attest:
     name: Attest the board artifacts

@@ -866,7 +866,7 @@ Hardware tests shall run only on binaries and test scripts built by the CI, whos
 
 [REQUIREMENT]
 UID: SYS-CON-014
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Inspection
 TITLE: Requirements traceability
 STATEMENT: >>>

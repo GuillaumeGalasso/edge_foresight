@@ -32,8 +32,7 @@ Status ReferenceDetector::configure(float threshold_mg)
     return status;
 }
 
-/// @relation(SW-DET-001, scope=function)
-/// @relation(SW-DET-002, scope=function)
+/// @relation(SW-DET-001, SW-DET-002, scope=function)
 Status ReferenceDetector::detect(const FeatureVector& features, DetectorResult& result)
 {
     Status status = Status::InvalidArgument;

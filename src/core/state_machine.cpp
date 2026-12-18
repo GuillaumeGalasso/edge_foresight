@@ -54,8 +54,7 @@ namespace ef::core
 
 StateMachine::StateMachine(ModuleLog& log) : log_(log) {}
 
-/// @relation(SW-APP-002, scope=function)
-/// @relation(SW-APP-006, scope=function)
+/// @relation(SW-APP-002, SW-APP-006, scope=function)
 Status StateMachine::handle(StateEvent event)
 {
     Status status = Status::InvalidArgument;
