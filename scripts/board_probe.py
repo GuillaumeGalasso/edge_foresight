@@ -6,7 +6,8 @@
 Everything the board prints goes to the log file; the screen shows only the
 replies to the commands (lines that are not records or logs). Runs on the host,
 like scripts/flash.sh; standard library only, nothing to install (macOS, Linux).
-Start it, then press RESET to record the boot as well.
+Start it, then press RESET to record the boot as well. At the end, it counts the
+lines where a record does not start the line (exit status 1 if any).
 
 Usage: python3 -I scripts/board_probe.py <port> [seconds] [log file] [command...]
   port      e.g. /dev/cu.usbmodem1234 (ls /dev/cu.usbmodem*)
@@ -17,6 +18,7 @@ Usage: python3 -I scripts/board_probe.py <port> [seconds] [log file] [command...
 """
 
 import os
+import re
 import select
 import sys
 import termios
@@ -26,6 +28,7 @@ import tty
 DEFAULT_COMMANDS = ["kernel thread stacks", "kernel thread list"]
 RECORD_PREFIXES = ("detection ", "health ", "[")
 BAUD = termios.B115200
+PROMPTS_RE = re.compile(r"^(?:ef> )+")
 
 
 def open_port(name: str) -> int:
@@ -66,6 +69,21 @@ class LineReader:
         return lines
 
 
+def cut_lines(log_name: str) -> list[str]:
+    """Lines of the log where a record does not start the line (after the prompts): a record
+    printed in the middle of another line, or another line glued to it (ADR-0009)."""
+    found = []
+    with open(log_name, encoding="utf-8") as log:
+        for raw in log:
+            line = raw.rstrip("\n")
+            text = PROMPTS_RE.sub("", line)
+            for marker in ("detection end_us=", "health uptime_us="):
+                if marker in text and not text.startswith(marker):
+                    found.append(line)
+                    break
+    return found
+
+
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
         print(__doc__.strip())
@@ -94,7 +112,11 @@ def main() -> int:
     finally:
         os.close(fd)
     print(f"\nFull console in {log_name}")
-    return 0
+    cut = cut_lines(log_name)
+    print(f"Cut lines: {len(cut)}")
+    for line in cut[:5]:
+        print(f"  {line}")
+    return 0 if not cut else 1
 
 
 if __name__ == "__main__":

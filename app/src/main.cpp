@@ -86,7 +86,8 @@ constexpr adapter::replay::ReplayConfig kReplayConfig{
                  : adapter::replay::Fault::None,
     .respond_samples = CONFIG_EF_REPLAY_RESPOND_SAMPLES};
 
-// Threads: priority (smaller is higher, main is 0) and stack, first sizing (concurrency note)
+// Threads: priority (smaller is higher, main is 0) and stack, measured on the board, peak at
+// most 70 % (memory layout note)
 
 // Acquisition thread
 constexpr std::size_t kAcquisitionThreadStackSize = 1280;

@@ -89,7 +89,7 @@ EdgeForesight 0.1.0-pre (a5a1c45e6536) dev on frdm_mcxn947/mcxn947/cpu0
 [00:00:00.010,000] <inf> ef: app: Initializing -> Running: startup succeeded
 ```
 
-then one `detection` line per window, and a `health` line every 10 s. No `<inf>` line at all on the board while the simulation prints them: check that `CONFIG_LOG_BACKEND_UART=y` is in the `.config` of the build, `build/app/dev/frdm_mcxn947_mcxn947_cpu0/zephyr/.config` in the workspace (set by `app/boards/frdm_mcxn947_mcxn947_cpu0.conf`).
+then one `detection` line per window, and a `health` line every 10 s. No `<inf>` line nor record on the board while the simulation prints them: check the log output in the `.config` of the build (`build/app/dev/frdm_mcxn947_mcxn947_cpu0/zephyr/.config` in the workspace): `CONFIG_SHELL_LOG_BACKEND=y` in development, `CONFIG_LOG_BACKEND_UART=y` in production.
 
 The development build has a diagnostic shell on the same console (prompt `ef> `, absent from the production build):
 
@@ -101,13 +101,13 @@ The development build has a diagnostic shell on the same console (prompt `ef> `,
 | `kernel thread stacks` | Stack peak of every thread |
 | `kernel thread list` | Threads, priorities, CPU time since the boot |
 
-The records keep coming while you type: a shell reply may be cut by a `detection` line. To record a run and the thread measurements without typing, start the probe, then press **RESET**:
+The records keep coming while you type; the shell prints them between its replies and redraws its prompt after each one ([ADR-0009](design/adr/0009-console-output-arbiter.md)). To record a run and the thread measurements without typing, start the probe, then press **RESET**:
 
 ```sh
 python3 -I scripts/board_probe.py /dev/cu.usbmodemXXXX 60 board.log
 ```
 
-It records the whole console to `board.log` for 60 s, then sends `kernel thread stacks` and `kernel thread list` and prints their replies; other commands can follow the log file name. Measured values and the sizing rule: [memory layout](design/notes/memory-layout.md#thread-stacks-measured-m1).
+It records the whole console to `board.log` for 60 s, then sends `kernel thread stacks` and `kernel thread list` and prints their replies; other commands can follow the log file name. At the end it prints `Cut lines: 0`, or the lines where a record does not start the line (exit status 1). Measured values and the sizing rule: [memory layout](design/notes/memory-layout.md#thread-stacks-measured-m1).
 
 Quit `screen` with `Ctrl+A`, then `K`, then `Y`. If the probe or the serial port is not listed, unplug the board for a few seconds and plug it back on the MCU-Link port.
 

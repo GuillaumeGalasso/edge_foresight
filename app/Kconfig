@@ -81,4 +81,10 @@ config EF_REPLAY_RESPOND_SAMPLES
 
 endmenu
 
+# One output for the log (ADR-0009): when the shell prints the log, the simulation backend
+# (stdout) would print every log line and record a second time. On the board, Zephyr already
+# turns its UART backend off with the serial shell.
+configdefault LOG_BACKEND_NATIVE_POSIX
+	default n if SHELL_LOG_BACKEND
+
 source "Kconfig.zephyr"
