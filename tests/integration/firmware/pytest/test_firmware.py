@@ -19,6 +19,7 @@ slow machine, a real delay would let the firmware run less, and the check
 would pass without proving anything.
 """
 
+import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -28,6 +29,10 @@ from twister_harness import DeviceAdapter
 
 # Window of 1024 samples every 512 at 1 kHz: first window ends at 1.024 s.
 WINDOW_END_FIRST_US = 1_024_000
+# Delay of the start of the acquisition after the boot, which shifts the time of every record:
+# none on native_sim; on the board, a little, set by scripts/hw-test.sh. The steps between
+# records stay exact.
+START_OFFSET_MAX_US = int(os.environ.get("EF_START_OFFSET_MAX_US", "0"))
 WINDOW_HOP_US = 512_000
 SAMPLE_PERIOD_US = 1_000
 # Pinned in test.conf (CONFIG_EF_HEALTH_PERIOD_S=10): a new default in app/Kconfig changes
@@ -161,6 +166,37 @@ def firmware_version(lines: list[str]) -> str:
     raise AssertionError("no boot line with the version")
 
 
+def start_offset_us(first_end_us: int, expected_us: int) -> int:
+    """Delay of the first window, @p first_end_us, after its nominal end @p expected_us;
+    checked against START_OFFSET_MAX_US."""
+    offset = first_end_us - expected_us
+    assert 0 <= offset <= START_OFFSET_MAX_US, (
+        f"first window ends at {first_end_us} us, expected {expected_us} us "
+        f"(+{START_OFFSET_MAX_US} us at most)"
+    )
+    return offset
+
+
+def assert_window_ends(ends: list[int], expected: list[int]) -> None:
+    """@p ends are @p expected, shifted by the same start offset."""
+    assert len(ends) == len(expected), f"windows {ends}, expected {expected}"
+    if ends:
+        offset = start_offset_us(ends[0], expected[0])
+        assert ends == [end + offset for end in expected], "a window is missing, repeated or late"
+
+
+def without_offset(lines: list[str]) -> list[str]:
+    """Detection lines with the start offset removed from their time, to compare with golden/."""
+    if not lines:
+        return []
+    found = [DETECTION_RE.match(line) for line in lines]
+    offset = start_offset_us(int(found[0]["end_us"]), WINDOW_END_FIRST_US)
+    return [
+        line.replace(f"end_us={m['end_us']} ", f"end_us={int(m['end_us']) - offset} ", 1)
+        for line, m in zip(lines, found)
+    ]
+
+
 def golden_lines(name: str) -> list[str]:
     """Reference lines of golden/<name>.txt."""
     return (GOLDEN_DIR / f"{name}.txt").read_text().splitlines()
@@ -217,9 +253,7 @@ def test_normal_recording_gives_normal_detections(dut: DeviceAdapter):
 
     assert "app: Initializing -> Running: startup succeeded" in " ".join(logs(lines, "inf"))
     ends = [d.end_us for d in detections[:20]]
-    assert ends == [WINDOW_END_FIRST_US + i * WINDOW_HOP_US for i in range(20)], (
-        "a window is missing, repeated or late"
-    )
+    assert_window_ends(ends, [WINDOW_END_FIRST_US + i * WINDOW_HOP_US for i in range(20)])
     for detection in detections:
         assert detection.decision == "normal"
         assert detection.score_milli < 1000, "score above the threshold"
@@ -238,7 +272,7 @@ def test_normal_recording_gives_the_reference_records(dut: DeviceAdapter):
     """
     lines, _ = read_detections(dut, 20)
 
-    assert detection_lines(lines)[:20] == golden_lines("normal")
+    assert without_offset(detection_lines(lines)[:20]) == golden_lines("normal")
 
 
 def test_normal_recording_gives_a_healthy_record(dut: DeviceAdapter):
@@ -302,7 +336,9 @@ def test_anomaly_recording_gives_anomalies(dut: DeviceAdapter):
         # 120 Hz vibration of about 35.7 mg RMS on Y, threshold 20 mg: score about 1.787.
         assert 1_770 <= detection.score_milli <= 1_800, f"score {detection.score_milli}"
     assert_no_warning_nor_error(lines)
-    assert detection_lines(lines)[:10] == golden_lines("anomaly"), "records differ from golden/"
+    assert without_offset(detection_lines(lines)[:10]) == golden_lines("anomaly"), (
+        "records differ from golden/"
+    )
 
 
 # ---- Gap in the numbering --------------------------------------------------------------
@@ -316,8 +352,8 @@ def test_gap_moves_the_windows_and_is_counted(dut: DeviceAdapter):
     """
     lines, detections = read_detections(dut, 3)
 
-    assert detections[0].end_us == WINDOW_END_FIRST_US + 10 * SAMPLE_PERIOD_US
-    assert detections[1].end_us == detections[0].end_us + WINDOW_HOP_US
+    first_us = WINDOW_END_FIRST_US + 10 * SAMPLE_PERIOD_US
+    assert_window_ends([d.end_us for d in detections[:2]], [first_us, first_us + WINDOW_HOP_US])
     for detection in detections:
         assert detection.decision == "normal"
     assert not logs(lines, "err")
@@ -336,7 +372,7 @@ def test_sensor_falling_silent_enters_fault(dut: DeviceAdapter):
     detections = parse_detections(lines)
 
     # 2000 samples: two complete windows only (ending at 1024 and 1536).
-    assert [d.end_us for d in detections] == [1_024_000, 1_536_000]
+    assert_window_ends([d.end_us for d in detections], [1_024_000, 1_536_000])
     assert "acquisition: New silence period started" in " ".join(logs(lines, "wrn"))
     assert "app: Running -> Fault: sensor silent" in " ".join(logs(lines, "err"))
 
@@ -399,7 +435,7 @@ def test_read_errors_then_silence_enter_fault(dut: DeviceAdapter):
     detections = parse_detections(lines)
 
     # 1500 samples: one complete window only (ending at 1024).
-    assert [d.end_us for d in detections] == [1_024_000]
+    assert_window_ends([d.end_us for d in detections], [1_024_000])
     errors = " ".join(logs(lines, "err"))
     assert "acquisition: Sensor read IoError" in errors
     assert "app: Running -> Fault: sensor silent" in errors
@@ -435,7 +471,7 @@ def test_ten_minutes_without_loss_nor_drift(dut: DeviceAdapter):
 
     # Every detection record printed, none missing nor repeated, all normal.
     ends = [d.end_us for d in parse_detections(lines)]
-    assert ends == [WINDOW_END_FIRST_US + i * WINDOW_HOP_US for i in range(len(ends))]
+    assert_window_ends(ends, [WINDOW_END_FIRST_US + i * WINDOW_HOP_US for i in range(len(ends))])
     assert all(d.decision == "normal" for d in parse_detections(lines))
     assert_no_console_drop(lines)
     assert_whole_records(lines)

@@ -44,7 +44,13 @@ Each unit test suite is a small Zephyr test application (ztest), run by Twister,
 
 The link to the upper layer cannot be lost with the console transport (always connected): Running to Degraded is covered by the unit tests only, until the robotics transport. A full ring buffer cannot happen either while the replay keeps its pace: it needs an injected slowdown of the processing, in the development configuration, later.
 
-**Next**: the same pytest functions on the board through its serial console (timeouts set per platform: on the board, time is real, and the endurance scenario lasts its full ten minutes), and the diagnostic commands over the serial console of the board.
+**On the board**: the same scenarios and the same pytest functions run on the FRDM-MCXN947 with `scripts/hw-test.sh` (flow, artifacts and security: [CI note](ci.md#hardware-test-flow-pull-model)). Differences with native_sim:
+
+- **Time is real**: a scenario lasts its simulated duration; the endurance scenario (`slow`) runs only with `--slow`.
+- **Start offset**: the acquisition starts a little after the boot, so the times of the records are later than on native_sim. The tests accept a first window late by `EF_START_OFFSET_MAX_US` at most (20 ms on the board, 0 on native_sim); the steps between windows stay exact, and the golden records are compared without the offset.
+- **Each test resets the board** (`LinkServer reset`), so each starts from the boot, as each test starts the firmware on native_sim.
+- **Measures only the board gives**: after each test, the stack peak of every thread; the run fails when a peak goes above 75 % of the stack size (sizing rule: 70 %, [memory layout](memory-layout.md#thread-stacks-measured)), and when a record does not start its line (ADR-0009).
+- `native_sim.conf` holds the options of the simulation only (simulated time, console on stdin/stdout); the board builds use `test.conf` alone.
 
 ## Contract tests
 

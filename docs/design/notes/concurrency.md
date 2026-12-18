@@ -19,7 +19,7 @@
 
 | Thread | Zephyr priority | Wake-up | Calls | Stack |
 |---|---|---|---|---|
-| Acquisition | 2 | Periodic timer, 10 ms | `Application::acquire()`, then gives the "samples" semaphore | 1280 bytes |
+| Acquisition | 2 | Periodic timer, 10 ms | `Application::acquire()`, then gives the "samples" semaphore | 1792 bytes |
 | Processing | 5 | "Samples" semaphore (binary) | `Application::process()` | 1280 bytes |
 | Communication | 8 | Periodic, 50 ms | `ConsoleTransport::flush()` | 1280 bytes |
 | Health | 9 | Periodic, `CONFIG_EF_HEALTH_PERIOD_S` (10 s by default) | `HealthMonitor::publish(Application::status())` | 512 bytes |

@@ -121,6 +121,18 @@ Builds the application for every board and configuration: simulation (dev), boar
 
 **Expected:** one `PASS` line per build, then `All 3 builds passed`.
 
+## 6. Test on the board
+
+The integration tests of the simulation, run on the board, from the firmware and test scripts the CI built and attested for the last commit of `main` (needs `gh`, logged in):
+
+```sh
+scripts/hw-test.sh
+```
+
+Each scenario is flashed in turn, and the board is reset by LinkServer before each test: no button to press, no serial console to open. To iterate on local changes, `scripts/hw-test.sh --local` builds the scenarios here instead (not attested); `--scenario <name>` runs one scenario, `--slow` adds the ten-minute endurance scenario.
+
+**Expected:** one line per scenario, then the table of the stack peaks of the threads, `Cut lines: 0` and `Board tests passed`. Consoles and reports are kept in `build/hw/results/`.
+
 ## How it is organised
 
 ```

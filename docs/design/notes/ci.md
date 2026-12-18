@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Accepted (simulation pipeline and attested artifacts); hardware flow planned |
+| **Status** | Accepted (simulation pipeline, attested artifacts, hardware tests); commit status of the hardware tests planned |
 | **Requirements** | SYS-CON-010 to SYS-CON-014, SYS-CON-018, SYS-CON-019, SYS-SEC-002, SYS-SEC-017 |
 | **Decisions** | ADR-0003 (hardware test security) |
 | **Architecture** | [Verification](../architecture.md#95-verification) |
@@ -23,7 +23,7 @@ flowchart TB
 
 | Workflow | When | Jobs |
 |---|---|---|
-| `.github/workflows/ci.yml` | Pull request to `main`, commit on `main`, manual | **Isolation and simulation tests**: core isolation, then unit and integration tests with the sanitizers, without the `slow` scenarios. **Builds of every board and configuration**: the build matrix, the check that production has no diagnostic interface, then the board artifacts and their manifest. **Attest the board artifacts**: on `main` only, once both jobs passed. **Publish the traceability report**: on `main` only, once the tests passed, the report built by the test job goes to GitHub Pages. |
+| `.github/workflows/ci.yml` | Pull request to `main`, commit on `main`, manual | **Isolation and simulation tests**: core isolation, then unit and integration tests with the sanitizers, without the `slow` scenarios. **Builds of every board and configuration**: the build matrix, the firmware of each integration scenario for the board, the check that production has no diagnostic interface, then the board artifacts and their manifest. **Attest the board artifacts**: on `main` only, once both jobs passed. **Publish the traceability report**: on `main` only, once the tests passed, the report built by the test job goes to GitHub Pages. |
 | `.github/workflows/nightly.yml` | Every night at 02:17 UTC, manual | **All simulation tests**: every scenario, the `slow` ones included (endurance), with the sanitizers. |
 
 Each job runs on a GitHub-hosted runner, in the same toolchain image as on the maintainer's machine, built by `scripts/setup.sh` from `.devcontainer/Dockerfile`. Each step calls a repository script (SYS-CON-011); the only steps that do not are the preparation of the runner (free disk space, let the container user write the workspace) and the actions that upload, download and attest.
@@ -35,7 +35,8 @@ Each job runs on a GitHub-hosted runner, in the same toolchain image as on the m
 | `scripts/test.sh` | Unit and integration tests on `native_sim`, sanitizers, JUnit report; fails if Twister guessed the status of a test | tests, nightly |
 | `scripts/build-all.sh` | Build matrix: `native_sim` dev, board dev, board prod | builds |
 | `scripts/check-prod-config.sh` | No diagnostic interface in the production build: no shell in its configuration, no diagnostic command in its link map (SW-DIAG-004) | builds |
-| `scripts/package-board.sh` | Board binaries and test scripts into `build/dist`, with `SHA256SUMS` | builds |
+| `scripts/build-board-tests.sh` | Firmware of each integration scenario for the board (`build/board-tests/<scenario>/zephyr.elf`) | builds |
+| `scripts/package-board.sh` | Board binaries, scenario firmware and test scripts into `build/dist`, with `SHA256SUMS` | builds |
 | `scripts/twister_summary.py` | Markdown summary of a Twister run | job summary |
 | `scripts/trace.sh` | Traceability report (StrictDoc, `strictdoc_config.py`): requirements linked to the code and the tests by their `@relation` markers; fails when StrictDoc skips a marker. With `scripts/trace_report.py`: requirement coverage and test results, as badge files (SYS-CON-014) | tests, Pages |
 
@@ -91,20 +92,20 @@ sequenceDiagram
     L->>GH: commit status, badge, release asset
 ```
 
-Steps 1 and 2 are in place (`ci.yml`). Steps 3 and 4, by hand until `scripts/hw-test.sh` (planned):
+Steps 1 to 5 are in place: steps 1 and 2 in `ci.yml`, steps 3 to 5 in `scripts/hw-test.sh`, started by the maintainer on the machine the board is connected to. Step 6 (commit status) is planned.
 
 ```bash
-gh run download <run id> -n board-artifacts -D dist
-cd dist
-shasum -a 256 --check SHA256SUMS
-for f in $(cut -d' ' -f3 SHA256SUMS); do
-  gh attestation verify "$f" -R GuillaumeGalasso/edge_foresight \
-    --signer-workflow GuillaumeGalasso/edge_foresight/.github/workflows/ci.yml \
-    --source-ref refs/heads/main
-done
+scripts/hw-test.sh                 # artifacts of the last successful run of main
+scripts/hw-test.sh --run <run id>  # artifacts of this run
+scripts/hw-test.sh --local         # local builds, to iterate (not attested)
 ```
 
-`--signer-workflow` and `--source-ref` reject an artifact attested by another workflow or from another branch than `main`.
+1. Downloads the `board-artifacts` of the run, checks them against `SHA256SUMS`, then checks the attestation of every file with `gh attestation verify --signer-workflow .../ci.yml --source-ref refs/heads/main`: an artifact attested by another workflow or from another branch than `main` is rejected. The test scripts come from the verified `tests.tar.gz`, not from the checkout.
+2. Starts `scripts/board_bridge.py` (host, standard library): it relays the serial console of the board to a socket on `127.0.0.1` only, and resets the board (`LinkServer reset`) when a test connects.
+3. For each scenario of `testcase.yaml`: flashes its firmware, then runs its pytest functions in the development container, with the `dut` of `tests/integration/firmware/pytest/board_dut.py` instead of the one of Twister. Each test resets the board, so the firmware starts from the beginning, as on native_sim; after it, the stack peaks of the threads are read (`kernel thread stacks`).
+4. `scripts/hw_report.py`: test results, highest stack peak of each thread over every test (fails above 75 % of the size, `--stack-limit`), cut lines in the console (fails on any). Results in `build/hw/results/`.
+
+The slow scenarios (endurance, ten minutes of real time) run only with `--slow`.
 
 Rules:
 
@@ -117,6 +118,6 @@ Rules:
 
 ## Next
 
-- `scripts/hw-test.sh`: the flow above, then the commit status.
+- Commit status of the hardware tests (step 6), with the fine-grained token above.
 - Code coverage, SBOM.
 - Cache of the west workspace and of the toolchain image, if the setup time calls for it.
