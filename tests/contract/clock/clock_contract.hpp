@@ -31,7 +31,6 @@ inline constexpr std::size_t kReads = 1'000;
 
 /**
  * @brief The time is never negative and never decreases from one read to the next.
- * @relation(SW-CLK-001, scope=function)
  */
 inline void check_never_decreases(const Clock& clock)
 {
@@ -54,10 +53,9 @@ inline void check_never_decreases(const Clock& clock)
  * @param[in] pass_time  Makes @p elapsed pass for this clock (advances or waits).
  * @param[in] elapsed    Duration made to pass.
  * @param[in] resolution Smallest step of the clock; zero for an exact clock.
- *
- * @relation(SW-CLK-001, scope=function)
  */
 template <typename PassTime>
+// @relation(SW-CLK-001, scope=function)
 void check_follows_elapsed_time(const Clock& clock, PassTime pass_time,
                                 std::chrono::microseconds elapsed,
                                 std::chrono::microseconds resolution)

@@ -25,8 +25,7 @@ Acquisition::Acquisition(Sensor& sensor, const Clock& clock, Log& log)
 {
 }
 
-/// @relation(SW-ACQ-004, scope=function)
-/// @relation(SW-ACQ-006, scope=function)
+/// @relation(SW-ACQ-004, SW-ACQ-006, scope=function)
 Status Acquisition::start(AcquisitionConfig config)
 {
     Status status = Status::InvalidArgument;

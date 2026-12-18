@@ -147,8 +147,7 @@ ZTEST(acquisition, test_stop_stops_the_sensor_and_can_be_repeated)
     zassert_false(sensor.started());
 }
 
-/// @relation(SW-ACQ-004, scope=function)
-/// @relation(SW-ACQ-007, scope=function)
+/// @relation(SW-ACQ-004, SW-ACQ-007, scope=function)
 ZTEST(acquisition, test_sensor_samples_come_out_as_overlapping_timestamped_windows)
 {
     zassert_equal(fake_clock.advance(5s), Status::Ok);

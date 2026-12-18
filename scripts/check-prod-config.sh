@@ -7,6 +7,7 @@
 #  2. its link map holds no object of the diagnostic commands.
 # Reads the build made by scripts/build-all.sh; builds nothing.
 # Usage: scripts/check-prod-config.sh
+# @relation(SW-DIAG-004, scope=file)
 set -euo pipefail
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"

@@ -49,9 +49,9 @@ struct NoPreparation
 
 /**
  * @brief start() with a supported configuration succeeds.
- * @relation(SW-SNS-001, scope=function)
  */
 template <typename Ready = NoPreparation>
+// @relation(SW-SNS-001, scope=function)
 void check_start_with_supported_config(Sensor& sensor, SensorConfig config, Ready ready = Ready{})
 {
     static_cast<void>(ready);
@@ -61,9 +61,9 @@ void check_start_with_supported_config(Sensor& sensor, SensorConfig config, Read
 
 /**
  * @brief start() on a started acquisition is refused and leaves it running.
- * @relation(SW-SNS-001, scope=function)
  */
 template <typename Ready = NoPreparation>
+// @relation(SW-SNS-001, scope=function)
 void check_start_when_started_is_refused(Sensor& sensor, SensorConfig config, Ready ready = Ready{})
 {
     zassert_equal(sensor.start(config), Status::Ok);
@@ -81,9 +81,9 @@ void check_start_when_started_is_refused(Sensor& sensor, SensorConfig config, Re
 /**
  * @brief read() returns OK with no sample when the acquisition is stopped,
  *        before the first start() and after stop().
- * @relation(SW-SNS-002, scope=function)
  */
 template <typename Ready = NoPreparation>
+// @relation(SW-SNS-002, scope=function)
 void check_read_when_stopped_returns_no_sample(Sensor& sensor, SensorConfig config,
                                                Ready ready = Ready{})
 {
@@ -105,9 +105,9 @@ void check_read_when_stopped_returns_no_sample(Sensor& sensor, SensorConfig conf
 /**
  * @brief read() never returns more samples than the buffer holds, including
  *        for an empty buffer.
- * @relation(SW-SNS-002, scope=function)
  */
 template <typename Ready = NoPreparation>
+// @relation(SW-SNS-002, scope=function)
 void check_count_never_exceeds_buffer(Sensor& sensor, SensorConfig config, Ready ready = Ready{})
 {
     zassert_equal(sensor.start(config), Status::Ok);
@@ -126,9 +126,9 @@ void check_count_never_exceeds_buffer(Sensor& sensor, SensorConfig config, Ready
 
 /**
  * @brief Sequence numbers increase by one per sample, across read() calls.
- * @relation(SW-SNS-002, scope=function)
  */
 template <typename Ready = NoPreparation>
+// @relation(SW-SNS-002, scope=function)
 void check_sequence_numbers_are_consecutive(Sensor& sensor, SensorConfig config,
                                             Ready ready = Ready{})
 {
@@ -157,9 +157,9 @@ void check_sequence_numbers_are_consecutive(Sensor& sensor, SensorConfig config,
 
 /**
  * @brief stop() succeeds on a started and on a stopped acquisition.
- * @relation(SW-SNS-003, scope=function)
  */
 template <typename Ready = NoPreparation>
+// @relation(SW-SNS-003, scope=function)
 void check_stop_twice_succeeds(Sensor& sensor, SensorConfig config, Ready ready = Ready{})
 {
     static_cast<void>(ready);

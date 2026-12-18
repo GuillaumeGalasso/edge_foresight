@@ -49,8 +49,7 @@ Health HealthMonitor::record(const CoreStatus& status) const
         .state = status.state};
 }
 
-/// @relation(SW-HLTH-003, scope=function)
-/// @relation(SW-HLTH-004, scope=function)
+/// @relation(SW-HLTH-003, SW-HLTH-004, scope=function)
 void HealthMonitor::publish(const CoreStatus& status)
 {
     const Health health_status = record(status);

@@ -389,8 +389,7 @@ ZTEST(application, test_process_publishes_the_windows_collected_by_acquire)
     zassert_equal(rig.app.windows_processed(), 3U);
 }
 
-/// @relation(SW-APP-004, scope=function)
-/// @relation(SW-APP-007, scope=function)
+/// @relation(SW-APP-004, SW-APP-007, scope=function)
 ZTEST(application, test_silence_seen_by_process_is_stopped_by_acquire)
 {
     static Rig rig;
@@ -427,8 +426,7 @@ ZTEST(application, test_acquire_does_nothing_when_the_start_failed)
 
 // ---- Status of the core, for the health thread ----
 
-/// @relation(SW-HLTH-001, scope=function)
-/// @relation(SW-HLTH-003, scope=function)
+/// @relation(SW-HLTH-001, SW-HLTH-003, scope=function)
 ZTEST(application, test_status_before_start_is_initializing_and_empty)
 {
     static Rig rig;
@@ -442,8 +440,7 @@ ZTEST(application, test_status_before_start_is_initializing_and_empty)
     zassert_equal(rig.transport.health_count(), 0U, "status() published a record");
 }
 
-/// @relation(SW-HLTH-001, scope=function)
-/// @relation(SW-HLTH-003, scope=function)
+/// @relation(SW-HLTH-001, SW-HLTH-003, scope=function)
 ZTEST(application, test_status_reports_the_work_of_both_sides)
 {
     static Rig rig;
@@ -564,8 +561,7 @@ ZTEST(application, test_two_requests_before_acquire_are_handled_as_one)
     zassert_equal(rig.app.state_changes(), 3U);
 }
 
-/// @relation(SW-DIAG-003, scope=function)
-/// @relation(SW-APP-007, scope=function)
+/// @relation(SW-DIAG-003, SW-APP-007, scope=function)
 ZTEST(application, test_requested_recovery_after_a_silence_applies_the_stop_first)
 {
     static Rig rig;

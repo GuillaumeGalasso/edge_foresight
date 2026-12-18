@@ -4,7 +4,9 @@
 
 [![CI](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/ci.yml/badge.svg)](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/ci.yml)
 [![Nightly](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/nightly.yml/badge.svg)](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/nightly.yml)
-<!-- Test, coverage, requirement and hardware test badges come with their GitHub Pages reports (docs/design/notes/ci.md#next). -->
+[![Tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fguillaumegalasso.github.io%2Fedge_foresight%2Fbadges%2Ftests.json)](https://github.com/GuillaumeGalasso/edge_foresight/actions/workflows/ci.yml)
+[![Requirements](https://img.shields.io/endpoint?url=https%3A%2F%2Fguillaumegalasso.github.io%2Fedge_foresight%2Fbadges%2Frequirements.json)](https://guillaumegalasso.github.io/edge_foresight/requirements/)
+<!-- Code coverage and hardware test badges come with their reports (docs/design/notes/ci.md#next). -->
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
 <!-- TODO: 10-second demo GIF: a tap on the sensor → anomaly detected on the NPU → message received by the robotics layer -->
@@ -77,7 +79,7 @@ See **[Getting started](docs/getting-started.md)**: bench setup, development con
 
 | Practice | Where |
 |---|---|
-| Requirements, traced to code and tests | [docs/reqs/](docs/reqs/) · [traceability report](https://GuillaumeGalasso.github.io/edge_foresight/requirements/) |
+| Requirements, traced to code and tests | [docs/reqs/](docs/reqs/) · [traceability report](https://guillaumegalasso.github.io/edge_foresight/requirements/) |
 | Architecture, decisions and design notes | [docs/design/](docs/design/) |
 | Tests | Unit and integration tests in simulation on every commit, board tests on hardware ([testing note](docs/design/notes/testing.md)) |
 | Hardware tests on verified CI artifacts | [ADR-0003](docs/design/adr/0003-hardware-test-security.md) |

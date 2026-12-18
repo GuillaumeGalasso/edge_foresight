@@ -105,8 +105,7 @@ ZTEST(health_monitor, test_uptime_is_read_from_the_clock)
     zassert_equal(record.uptime_us, 5'000'000U);
 }
 
-/// @relation(SW-HLTH-001, scope=function)
-/// @relation(SW-HLTH-003, scope=function)
+/// @relation(SW-HLTH-001, SW-HLTH-003, scope=function)
 ZTEST(health_monitor, test_counters_of_the_core_are_mapped_to_the_record)
 {
     Rig rig;

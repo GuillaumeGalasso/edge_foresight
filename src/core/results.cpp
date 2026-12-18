@@ -16,8 +16,7 @@ namespace ef::core
 
 Results::Results(Transport& transport) : transport_(transport) {}
 
-/// @relation(SW-RES-001, scope=function)
-/// @relation(SW-RES-002, scope=function)
+/// @relation(SW-RES-001, SW-RES-002, scope=function)
 void Results::publish(const WindowInfo& info, const DetectorResult& result,
                       const Detector& detector)
 {
