@@ -87,7 +87,10 @@ echo "==> Building $(basename "${app_dir}") for ${board} (${config}) in ${build_
 "${EF_REPO_DIR}/scripts/container.sh" \
   west build -p "${pristine}" -b "${board}" -d "${build_dir}" "${app_dir}" \
   -- ${cmake_args[@]+"${cmake_args[@]}"}
-echo "${inputs}" > "${stamp_file}"
+# Written by the container, which owns the build folder: on the CI, the runner user (uid 1001)
+# may not write in a folder created by the image user (uid 1000).
+"${EF_REPO_DIR}/scripts/container.sh" \
+  sh -c 'printf "%s\n" "$1" > "$2"' sh "${inputs}" "${build_dir}/ef-config-inputs.sha256"
 
 out="${EF_WS_DIR}/${build_dir}/zephyr"
 for f in zephyr.bin zephyr.exe; do
