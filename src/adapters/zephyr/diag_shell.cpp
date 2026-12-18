@@ -21,6 +21,7 @@ namespace
 ef::core::Application* g_app_ptr = nullptr;
 const ef::core::HealthMonitor* g_health_ptr = nullptr;
 const char* g_version_string = nullptr;
+std::atomic<bool> shell_attatched = false;
 
 } // namespace
 
@@ -36,6 +37,8 @@ void diag_shell_attach(core::Application& app, const core::HealthMonitor& monito
     g_app_ptr = &app;
     g_health_ptr = &monitor;
     g_version_string = version;
+
+    shell_attatched.store(true, std::memory_order_release);
 }
 
 namespace
@@ -44,18 +47,17 @@ namespace
 /// `ef status` (SW-DIAG-001).
 int cmd_status(const struct shell* sh, std::size_t argc, char** argv)
 {
-    (void)sh;
     (void)argc;
     (void)argv;
 
-    if ((g_app_ptr != nullptr) & (g_health_ptr != nullptr))
+    if (shell_attatched.load(std::memory_order_acquire))
     {
 
         const Health health = g_health_ptr->record(g_app_ptr->status());
 
-        shell_print(sh, "status version=%s state=%s cause=\"%s\" uptime_us=%lld", g_version_string,
+        shell_print(sh, "status version=%s state=%s cause=\"%s\" uptime_us=%llu", g_version_string,
                     state_name(g_app_ptr->state()), event_name(g_app_ptr->last_event()),
-                    health.uptime_us);
+                    static_cast<unsigned long long>(health.uptime_us));
     }
     else
     {
@@ -68,11 +70,12 @@ int cmd_status(const struct shell* sh, std::size_t argc, char** argv)
 /// `ef counters` (SW-DIAG-002).
 int cmd_counters(const struct shell* sh, std::size_t argc, char** argv)
 {
-    (void)sh;
     (void)argc;
     (void)argv;
 
-    if ((g_app_ptr != nullptr) & (g_health_ptr != nullptr))
+    std::int8_t status = 0;
+
+    if (shell_attatched.load(std::memory_order_acquire))
     {
 
         std::array<char, kLineBufferSize> line{};
@@ -84,23 +87,27 @@ int cmd_counters(const struct shell* sh, std::size_t argc, char** argv)
         {
             shell_print(sh, "%s", line.data());
         }
+        else
+        {
+            shell_error(sh, "counters: the health line does not fit");
+            status = -ENOSPC;
+        }
     }
     else
     {
         shell_print(sh, "not ready");
     }
 
-    return 0;
+    return status;
 }
 
 /// `ef recover` (SW-DIAG-003).
 int cmd_recover(const struct shell* sh, std::size_t argc, char** argv)
 {
-    (void)sh;
     (void)argc;
     (void)argv;
 
-    if ((g_app_ptr != nullptr) & (g_health_ptr != nullptr))
+    if (shell_attatched.load(std::memory_order_acquire))
     {
         if (g_app_ptr->state() == OperatingState::Fault)
         {

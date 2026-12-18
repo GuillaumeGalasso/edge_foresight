@@ -82,7 +82,7 @@ void Application::acquire()
         if (recover_requested_.exchange(false, std::memory_order_acquire))
         {
             (void)recover();
-            saturating_increment(recover_handled_count_, 1);
+            recover_handled_count_.fetch_add(1, std::memory_order_release);
         }
     }
     else if (acquisition_.running())

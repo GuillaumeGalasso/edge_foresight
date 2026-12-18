@@ -24,7 +24,6 @@
 #include "adapters/replay/recording.hpp"
 #include "adapters/replay/replay_sensor.hpp"
 #include "adapters/zephyr/console_transport.hpp"
-#include "adapters/zephyr/diag_shell.hpp"
 #include "adapters/zephyr/zephyr_clock.hpp"
 #include "adapters/zephyr/zephyr_log.hpp"
 #include "core/application.hpp"
@@ -33,6 +32,10 @@
 #include "recordings/anomaly.hpp"
 #include "recordings/gap.hpp"
 #include "recordings/normal.hpp"
+
+#if defined(CONFIG_SHELL)
+#include "adapters/zephyr/diag_shell.hpp"
+#endif /* CONFIG_SHELL */
 
 using namespace ef;
 
@@ -227,11 +230,9 @@ int main(void)
                     &health_monitor, nullptr, kHealthMonitoringThreadPriority, 0, K_NO_WAIT);
     k_thread_name_set(&health_monitoring_thread, "health");
 
-    if (IS_ENABLED(CONFIG_SHELL))
-    {
-        adapter::zephyr::diag_shell_attach(app, health_monitor, APP_VERSION_STRING);
-    }
-
+#if defined(CONFIG_SHELL)
+    adapter::zephyr::diag_shell_attach(app, health_monitor, APP_VERSION_STRING);
+#endif /* CONFIG_SHELL */
     const Status status = app.start(kAppConfig);
 
     if (status != Status::Ok)
