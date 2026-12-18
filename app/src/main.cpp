@@ -24,6 +24,7 @@
 #include "adapters/replay/recording.hpp"
 #include "adapters/replay/replay_sensor.hpp"
 #include "adapters/zephyr/console_transport.hpp"
+#include "adapters/zephyr/diag_shell.hpp"
 #include "adapters/zephyr/zephyr_clock.hpp"
 #include "adapters/zephyr/zephyr_log.hpp"
 #include "core/application.hpp"
@@ -204,25 +205,16 @@ int main(void)
     static core::Application app{replay_sensor, system_clock, system_log, system_transport};
     static core::HealthMonitor health_monitor(system_clock, system_log, system_transport);
 
-    const Status status = app.start(kAppConfig);
+    // Threads: ready at once, but none runs before main returns (priority 0, higher)
+    k_thread_create(&acquisition_thread, acquisition_stack,
+                    K_THREAD_STACK_SIZEOF(acquisition_stack), acquisition_entry, &app, nullptr,
+                    nullptr, kAcquisitionThreadPriority, 0, K_NO_WAIT);
+    k_thread_name_set(&acquisition_thread, "acquisition");
 
-    if (status == Status::Ok)
-    {
-        // Threads: ready at once, but none runs before main returns (priority 0, higher)
-        k_thread_create(&acquisition_thread, acquisition_stack,
-                        K_THREAD_STACK_SIZEOF(acquisition_stack), acquisition_entry, &app, nullptr,
-                        nullptr, kAcquisitionThreadPriority, 0, K_NO_WAIT);
-        k_thread_name_set(&acquisition_thread, "acquisition");
-
-        k_thread_create(&processing_thread, processing_stack,
-                        K_THREAD_STACK_SIZEOF(processing_stack), processing_entry, &app, nullptr,
-                        nullptr, kProcessingThreadPriority, 0, K_NO_WAIT);
-        k_thread_name_set(&processing_thread, "processing");
-    }
-    else
-    {
-        LOG_ERR("start failed: %d", static_cast<int>(status));
-    }
+    k_thread_create(&processing_thread, processing_stack, K_THREAD_STACK_SIZEOF(processing_stack),
+                    processing_entry, &app, nullptr, nullptr, kProcessingThreadPriority, 0,
+                    K_NO_WAIT);
+    k_thread_name_set(&processing_thread, "processing");
 
     k_thread_create(&communication_thread, communication_stack,
                     K_THREAD_STACK_SIZEOF(communication_stack), communication_entry,
@@ -234,6 +226,18 @@ int main(void)
                     K_THREAD_STACK_SIZEOF(health_monitoring_stack), health_monitoring_entry, &app,
                     &health_monitor, nullptr, kHealthMonitoringThreadPriority, 0, K_NO_WAIT);
     k_thread_name_set(&health_monitoring_thread, "health");
+
+    if (IS_ENABLED(CONFIG_SHELL))
+    {
+        adapter::zephyr::diag_shell_attach(app, health_monitor, APP_VERSION_STRING);
+    }
+
+    const Status status = app.start(kAppConfig);
+
+    if (status != Status::Ok)
+    {
+        LOG_ERR("start failed: %d", static_cast<int>(status));
+    }
 
     // The main thread ends here; the objects are static and outlive it
     return 0;
