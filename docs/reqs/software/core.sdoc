@@ -60,7 +60,7 @@ TITLE: Application
 
 [REQUIREMENT]
 UID: SW-APP-001
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: Start-up sequence
 STATEMENT: >>>
@@ -75,7 +75,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SW-APP-002
-STATUS: Planned
+STATUS: Implemented
 VERIFICATION: Test
 TITLE: State transitions
 STATEMENT: >>>

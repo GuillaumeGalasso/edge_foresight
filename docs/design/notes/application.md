@@ -167,7 +167,7 @@ flowchart TB
 
 ## 8. Known limitations and open points
 
-- `samples_received` wraps after about 50 days at 1 kHz; activity detection compares two values with `!=` and stays correct across the wrap, but a health counter built on it must not show it as is (health ticket, robustness in M2).
+- `samples_received` wraps after about 50 days at 1 kHz; activity detection compares two values with `!=` and stays correct across the wrap, but a health counter built on it must not show it as is (robustness, see the [roadmap](../../../ROADMAP.md)).
 - The name `Application` is too generic for a class of the core: it gathers the processing chain and the supervision of the modes. The threads split its step into `acquire()` and `process()`; splitting the class itself, for example into a pipeline and a supervisor, is left for after the first checkpoint.
 - The recording replayed by the application is chosen in `main.cpp`; a build option selects it when the integration tests need both.
 - On native_sim, the last lines printed before `--stop_at` can be lost when the output goes through the container; the integration tests need an output flushed at each line.

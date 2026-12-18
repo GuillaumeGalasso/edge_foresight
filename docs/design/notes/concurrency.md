@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft — five threads in M1 (acquisition, processing, communication, health, shell); budgets set from the first measurements |
+| **Status** | Draft — five threads in the first implementation (acquisition, processing, communication, health, shell); budgets set from the first measurements |
 | **Requirements** | SW-APP-007; SYS-PERF-001, SYS-PERF-002, SYS-PERF-005, SYS-FUNC-022, SYS-OPS-004 |
 | **Architecture** | [Concurrency principle](../architecture.md#63-concurrency-principle) |
 
@@ -15,7 +15,7 @@
 | Communication | Low | Publish results and health, reconnect | Best effort; never blocks processing |
 | Diagnostics | Lowest | Shell commands, development configuration only | — |
 
-### First implementation (M1)
+### First implementation
 
 | Thread | Zephyr priority | Wake-up | Calls | Stack |
 |---|---|---|---|---|
@@ -30,7 +30,7 @@
 - **Period of the acquisition**: one `collect()` reads at most 256 samples (8 reads of 32); 10 ms at 1 kHz is 10 samples, far from the limit and from the silence time-out (100 ms).
 - **Wake-up of the processing**: the acquisition gives a binary semaphore after each `acquire()`; the processing takes it and runs `process()`. A binary semaphore does not count: a late processing finds all the samples in the ring buffer and handles every complete window in one call, nothing is lost or processed twice. The processing also runs when no sample arrived, so that it sees the silence and the link.
 - **Communication**: the console transport is already safe between threads (its queues are locked for the removal only), and `flush()` formats outside the lock.
-- **Stacks**: measured on the board, sized by a rule (peak at most 70 % of the size); method, peaks and limits in the [memory layout note](memory-layout.md#thread-stacks-measured-m1). The first sizing came from the largest locals (sensor batch of 32 samples, console line of 400 bytes, log message of 64 bytes); native simulation does not measure stacks. The large buffers (ring buffer, window buffer, about 72 KB) live in the application, in static storage, never on a thread stack.
+- **Stacks**: measured on the board, sized by a rule (peak at most 70 % of the size); method, peaks and limits in the [memory layout note](memory-layout.md#thread-stacks-measured). The first sizing came from the largest locals (sensor batch of 32 samples, console line of 400 bytes, log message of 64 bytes); native simulation does not measure stacks. The large buffers (ring buffer, window buffer, about 72 KB) live in the application, in static storage, never on a thread stack.
 - **One console, one arbiter** ([ADR-0009](../adr/0009-console-output-arbiter.md)): the records (`printk`) and the log lines go through the queue of the deferred log; the shell prints that queue in development, the UART backend in production. No line is cut by another. The communication thread never waits: `printk` copies the line into the queue and returns; only the output waits for the log thread (lowest priority).
 - **Health**: a thread of its own, below the communication, so that a long period or a slow record never delays the console; it only reads, and publishes one record through the transport, which is safe between threads.
 - `start()` runs in `main` before the threads start; the four threads are created whatever its result (after a failure, the acquisition and the processing do nothing until a recovery); `main` then returns.

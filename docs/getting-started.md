@@ -107,7 +107,7 @@ The records keep coming while you type; the shell prints them between its replie
 python3 -I scripts/board_probe.py /dev/cu.usbmodemXXXX 60 board.log
 ```
 
-It records the whole console to `board.log` for 60 s, then sends `kernel thread stacks` and `kernel thread list` and prints their replies; other commands can follow the log file name. At the end it prints `Cut lines: 0`, or the lines where a record does not start the line (exit status 1). Measured values and the sizing rule: [memory layout](design/notes/memory-layout.md#thread-stacks-measured-m1).
+It records the whole console to `board.log` for 60 s, then sends `kernel thread stacks` and `kernel thread list` and prints their replies; other commands can follow the log file name. At the end it prints `Cut lines: 0`, or the lines where a record does not start the line (exit status 1). Measured values and the sizing rule: [memory layout](design/notes/memory-layout.md#thread-stacks-measured).
 
 Quit `screen` with `Ctrl+A`, then `K`, then `Y`. If the probe or the serial port is not listed, unplug the board for a few seconds and plug it back on the MCU-Link port.
 
@@ -142,6 +142,6 @@ Every script accepts `-h` for its options.
 
 To change a version, edit `west.yml` or the Dockerfile and run `scripts/setup.sh` again. It stops if the SDK of the image does not match the Zephyr version.
 
-Building twice from the same commit gives the same SHA-256: compare the values printed by `scripts/build.sh`.
+Building twice from the same commit gives the same SHA-256: compare the values printed by `scripts/build.sh`. `scripts/build.sh` builds again from scratch by itself when a configuration file (conf, Kconfig, overlay) changes; after other changes made outside Git with older dates, such as files extracted from an archive, remove the build folder first.
 
 **VS Code (optional):** with the Dev Containers extension, *Reopen in Container* opens the repository inside the same container.

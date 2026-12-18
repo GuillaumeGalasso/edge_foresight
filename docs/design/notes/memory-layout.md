@@ -25,18 +25,18 @@ Sizes will be defined in the board devicetree overlay and checked against the 80
 - Reference point: the Zephyr `tflm_neutron` sample uses about 55 % of the RAM of the board, mostly because the model is copied to RAM (≈ 95 KB) next to a ≈ 60 KB tensor arena. Executing the model from flash removes the copy.
 - Stack usage of each thread is measured on the board and recorded below.
 
-### Measured (M1, FRDM-MCXN947)
+### Measured (FRDM-MCXN947)
 
 | Build | Flash | RAM |
 |---|---|---|
-| `dev` (with the diagnostic shell) | 98 188 B (4.7 %) | 93 048 B (28.4 %) |
-| `prod` (no shell) | ≈ 71 KB (3.4 %) | ≈ 89 KB (27 %) |
+| `dev` (with the diagnostic shell) | 102 432 B (4.9 %) | 98 184 B (30.0 %) |
+| `prod` (no shell) | 72 248 B (3.4 %) | 89 792 B (27.4 %) |
 
-Production measured just before the recovery request; it adds a few bytes. Measured before the stack sizing below, which removes 2 304 B of RAM from both builds, and before the console arbiter ([ADR-0009](../adr/0009-console-output-arbiter.md)), which adds about 3 KB in production (log buffer, 4 KB instead of 1 KB) and about 7 KB in development (log buffer and shell queue). The shell costs about 27 KB of flash and 4 KB of RAM, in development only. Most of the RAM is the sample buffers of the application, on purpose: the ring buffer (≈ 48 KB, two windows ahead, so the processing may lag without loss) and the window buffer (≈ 24 KB, the window in progress, contiguous). The rest (≈ 17 KB) is the kernel, the thread stacks, the log and the console queues.
+Built from scratch, after the stack sizing below and the console arbiter ([ADR-0009](../adr/0009-console-output-arbiter.md)): the stack sizing removed 2 304 B of RAM from both builds; the arbiter adds 3 072 B in production (log buffer, 4 KB instead of 1 KB) and about 7 KB in development (log buffer and shell queue). The shell costs about 30 KB of flash and 8 KB of RAM (its log queue included), in development only. Most of the RAM is the sample buffers of the application, on purpose: the ring buffer (≈ 48 KB, two windows ahead, so the processing may lag without loss) and the window buffer (≈ 24 KB, the window in progress, contiguous). The rest (≈ 17 KB) is the kernel, the thread stacks, the log and the console queues.
 
-Levers, should the model need the room (tensor arena, M2): process a window in place in the ring buffer when it is contiguous (up to 24 KB); a compact sample (three 16-bit axes and a short sequence number, 8 bytes instead of 12; about 24 KB); a smaller ring (one window and a half), at the cost of margin against loss.
+Levers, should the model need the room (tensor arena): process a window in place in the ring buffer when it is contiguous (up to 24 KB); a compact sample (three 16-bit axes and a short sequence number, 8 bytes instead of 12; about 24 KB); a smaller ring (one window and a half), at the cost of margin against loss.
 
-### Thread stacks (measured, M1)
+### Thread stacks (measured)
 
 **Method.** Development build on the board, `scripts/board_probe.py` (it records the console and sends `kernel thread stacks` and `kernel thread list`). Zephyr fills each stack with a known pattern when the thread is created; "usage" is the deepest byte overwritten since the boot, the **peak observed** on the paths that ran, not a worst case.
 
@@ -63,6 +63,6 @@ Bytes, FRDM-MCXN947, Zephyr v4.5.0, development build. The application stacks we
 - A change of compiler, optimisation or Zephyr version invalidates the figures: measure again.
 - On the Cortex-M33, the interrupts run on their own stack, but each exception first saves the interrupted context on the stack of the thread (32 bytes, 104 when the thread uses the floating-point unit): a peak reached just as an interrupt arrives goes a little higher.
 
-**CPU.** During the normal run, the idle thread holds 97 to 99 % of the cycles since the boot, the communication about 1 %. It is an average since the boot: it says the mean load is low, not that deadlines are met, nor what a short burst costs. Latency and peaks need a trace over time (M2).
+**CPU.** During the normal run, the idle thread holds 97 to 99 % of the cycles since the boot, the communication about 1 %. It is an average since the boot: it says the mean load is low, not that deadlines are met, nor what a short burst costs. Latency and peaks need a trace over time (tracing, see the [roadmap](../../../ROADMAP.md)).
 
 Measuring the stacks automatically in the board tests, with a margin check, is tracked in its own issue.
